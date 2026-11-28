@@ -1,18 +1,13 @@
 import React from 'react';
 import { X, MessageCircle, Phone, Mail, Facebook, Send, ExternalLink, MessageSquare, Globe } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-
-interface Contact {
-  type: string;
-  value: string;
-  label?: string;
-}
+import { buildContactHref, getContactDefaultLabel, type PlatformContactItem } from '../lib/contactUtils';
 
 interface ContactModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
-  contacts: Contact[];
+  contacts: PlatformContactItem[];
   getThemeClasses: (type: any) => string;
 }
 
@@ -32,47 +27,11 @@ export default function ContactModal({ isOpen, onClose, title, contacts, getThem
     }
   };
 
-  const handleClick = (e: React.MouseEvent, contact: Contact) => {
+  const handleClick = (e: React.MouseEvent, contact: PlatformContactItem) => {
     if (contact.type === 'chat') {
       e.preventDefault();
       onClose();
-      navigate(contact.value === 'admin' ? '/contact' : `/contact?to=${contact.value}`);
-    }
-  };
-
-  const getLink = (contact: Contact) => {
-    const val = (contact.value || '').trim();
-    switch (contact.type) {
-      case 'chat':
-        return '#';
-      case 'whatsapp': {
-        const digits = val.replace(/[^0-9]/g, '');
-        return digits ? `https://wa.me/${digits}` : '#';
-      }
-      case 'phone':
-        return val ? `tel:${val}` : '#';
-      case 'email':
-        return val ? `mailto:${val}` : '#';
-      case 'telegram': {
-        if (/^https?:\/\//i.test(val)) return val;
-        const clean = val.replace(/^@/, '').replace(/^t\.me\//i, '');
-        return clean ? `https://t.me/${clean}` : '#';
-      }
-      case 'facebook': {
-        if (/^https?:\/\//i.test(val)) return val;
-        return val ? `https://facebook.com/${val.replace(/^\//, '')}` : '#';
-      }
-      case 'instagram': {
-        if (/^https?:\/\//i.test(val)) return val;
-        return val ? `https://instagram.com/${val.replace(/^@/, '')}` : '#';
-      }
-      case 'tiktok': {
-        if (/^https?:\/\//i.test(val)) return val;
-        return val ? `https://tiktok.com/@${val.replace(/^@/, '')}` : '#';
-      }
-      default:
-        if (!val) return '#';
-        return /^https?:\/\//i.test(val) ? val : `https://${val}`;
+      navigate(contact.value === 'admin' || !contact.value ? '/contact?to=admin' : `/contact?to=${contact.value}`);
     }
   };
 
@@ -82,9 +41,9 @@ export default function ContactModal({ isOpen, onClose, title, contacts, getThem
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" dir="rtl">
       <div
         onClick={onClose}
-        className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+        className="absolute inset-0 bg-black/60"
       />
-      <div className="relative bg-white dark:bg-[#131519] rounded-xl border border-[#E5E2DA] dark:border-[#232730] shadow-xl w-full max-w-sm overflow-hidden transition-all duration-150">
+      <div className="relative bg-white dark:bg-[#131519] rounded-xl border border-[#E5E2DA] dark:border-[#232730] shadow-xl w-full max-w-sm overflow-hidden transition-transform duration-150">
             <div className="px-5 py-4 bg-[#FAF9F6] dark:bg-[#101216] border-b border-[#E5E2DA] dark:border-[#232730] flex justify-between items-center">
               <h3 className="font-display text-base font-bold text-[#111214] dark:text-[#F4F4F2] truncate">{title}</h3>
               <button
@@ -100,7 +59,7 @@ export default function ContactModal({ isOpen, onClose, title, contacts, getThem
               {contacts.length > 0 ? contacts.map((contact, index) => (
                 <a
                   key={index}
-                  href={getLink(contact)}
+                  href={buildContactHref(contact)}
                   onClick={(e) => handleClick(e, contact)}
                   target={contact.type === 'chat' || contact.type === 'phone' || contact.type === 'email' ? undefined : '_blank'}
                   rel="noopener noreferrer"
@@ -110,8 +69,8 @@ export default function ContactModal({ isOpen, onClose, title, contacts, getThem
                     {getIcon(contact.type)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 uppercase tracking-tight">
-                      {contact.label || contact.type}
+                    <p className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 tracking-tight">
+                      {contact.label || getContactDefaultLabel(contact.type)}
                     </p>
                     <p className="text-sm font-bold text-[#111214] dark:text-[#F4F4F2] truncate" dir="ltr">
                       {contact.value}
@@ -122,8 +81,21 @@ export default function ContactModal({ isOpen, onClose, title, contacts, getThem
                   </div>
                 </a>
               )) : (
-                <div className="text-center py-10 text-sm font-medium text-[#5C5B57] dark:text-zinc-400">
-                  لا توجد معلومات تواصل متاحة حالياً
+                <div className="text-center py-8 space-y-3">
+                  <p className="text-sm font-medium text-[#5C5B57] dark:text-zinc-400">
+                    لم يتم إضافة قنوات تواصل خارجية بعد
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate('/contact?to=admin');
+                    }}
+                    className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition ${getThemeClasses('bg')} ${getThemeClasses('hover')}`}
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    <span>مراسلة الإدارة مباشرة</span>
+                  </button>
                 </div>
               )}
             </div>

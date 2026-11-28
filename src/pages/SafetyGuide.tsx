@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -8,13 +9,22 @@ import {
   PhoneCall,
   Eye,
   CheckCircle2,
-  CreditCard
+  CreditCard,
+  MessageSquare
 } from 'lucide-react';
 import { useAppContext } from '../AppContext';
+import ContactModal from '../components/ContactModal';
+import { sanitizeAdminContacts } from '../lib/contactUtils';
 
 export default function SafetyGuide() {
   const { settings, getThemeClasses } = useAppContext();
   const navigate = useNavigate();
+  const [showContactModal, setShowContactModal] = useState(false);
+
+  const configuredContacts = useMemo(
+    () => sanitizeAdminContacts(settings?.adminContacts),
+    [settings?.adminContacts]
+  );
 
   const handleOpenDisclaimerModal = () => {
     window.dispatchEvent(new CustomEvent('open-disclaimer-modal'));
@@ -147,15 +157,32 @@ export default function SafetyGuide() {
             <span>قراءة سياسات الاستخدام والإرشادات</span>
           </button>
 
-          <Link
-            to="/contact"
+          <button
+            type="button"
+            onClick={() => setShowContactModal(true)}
             className="min-h-[44px] px-5 py-2.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] text-[#111214] dark:text-[#F4F4F2] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] font-bold text-xs transition flex items-center gap-2"
           >
             <PhoneCall className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>التواصل مع خدمة العملاء</span>
+            <span>تواصل معنا</span>
+          </button>
+
+          <Link
+            to="/contact?to=admin"
+            className="min-h-[44px] px-5 py-2.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] text-[#111214] dark:text-[#F4F4F2] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] font-bold text-xs transition flex items-center gap-2"
+          >
+            <MessageSquare className="w-4 h-4 text-[#5C5B57] dark:text-zinc-300" />
+            <span>محادثة الإدارة المباشرة</span>
           </Link>
         </div>
       </div>
+
+      <ContactModal
+        isOpen={showContactModal}
+        onClose={() => setShowContactModal(false)}
+        title={`تواصل معنا — ${settings?.storeName || 'متجر محيط'}`}
+        contacts={configuredContacts}
+        getThemeClasses={getThemeClasses}
+      />
 
       {/* Return CTA */}
       <div className="flex justify-center pt-2 pb-6">

@@ -159,7 +159,11 @@ export async function reserveStockTransaction(items: StockLineItem[]): Promise<v
         }
       }
 
-      if (baseTouched || variantsTouched) {
+      const totalPurchasedQty =
+        baseReqTotal +
+        Array.from(variantReqTotals.values()).reduce((sum, entry) => sum + entry.qty, 0);
+
+      if (baseTouched || variantsTouched || totalPurchasedQty > 0) {
         const updatePayload: Record<string, any> = {
           updatedAt: new Date().toISOString(),
         };
@@ -169,6 +173,9 @@ export async function reserveStockTransaction(items: StockLineItem[]): Promise<v
         }
         if (variantsTouched) {
           updatePayload.variants = nextVariants;
+        }
+        if (totalPurchasedQty > 0) {
+          updatePayload.soldCount = Math.max(0, Number(prodData.soldCount || 0) + totalPurchasedQty);
         }
         pendingUpdates.push({ ref, payload: updatePayload });
       }
@@ -256,7 +263,11 @@ export async function restoreStockTransaction(items: StockLineItem[]): Promise<v
         }
       }
 
-      if (baseTouched || variantsTouched) {
+      const totalRestoredQty =
+        baseAdd +
+        Array.from(variantAdds.values()).reduce((sum, qty) => sum + qty, 0);
+
+      if (baseTouched || variantsTouched || (totalRestoredQty > 0 && Number(prodData.soldCount || 0) > 0)) {
         const updatePayload: Record<string, any> = {
           updatedAt: new Date().toISOString(),
         };
@@ -266,6 +277,9 @@ export async function restoreStockTransaction(items: StockLineItem[]): Promise<v
         }
         if (variantsTouched) {
           updatePayload.variants = nextVariants;
+        }
+        if (totalRestoredQty > 0 && Number(prodData.soldCount || 0) > 0) {
+          updatePayload.soldCount = Math.max(0, Number(prodData.soldCount || 0) - totalRestoredQty);
         }
         pendingUpdates.push({ ref, payload: updatePayload });
       }

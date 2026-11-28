@@ -5,7 +5,7 @@
 
 import { Suspense, lazy, useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
-import { Store, ShoppingBag, User as UserIcon, Bot, MessageSquare, Bike, Gavel, X, Sun, Moon, Search } from 'lucide-react';
+import { Store, ShoppingBag, User as UserIcon, Bot, MessageSquare, Bike, Gavel, X, Sun, Moon, Search, Repeat } from 'lucide-react';
 import { AppProvider, useAppContext } from './AppContext';
 import { Toaster } from 'react-hot-toast';
 import DisclaimerModal from './components/DisclaimerModal';
@@ -38,6 +38,7 @@ const DeliveryPortal = lazy(() => import('./pages/DeliveryPortal'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const SafetyGuide = lazy(() => import('./pages/SafetyGuide'));
 const Watchlist = lazy(() => import('./pages/Watchlist'));
+const UsedMarketplace = lazy(() => import('./pages/UsedMarketplace'));
 
 function Header() {
   const { user, userData, isDelivery, isStore, isAdmin, login, cart, unreadCount, settings, getThemeClasses, isDarkMode, toggleDarkMode, openCartDrawer, openSearchPalette, openAiDrawer } = useAppContext();
@@ -145,6 +146,17 @@ function Header() {
             >
               <Gavel className="w-3.5 h-3.5" />
               <span>اطلب تسعيرة</span>
+            </Link>
+            <Link
+              to="/used"
+              className={`whitespace-nowrap shrink-0 py-1.5 flex items-center gap-1.5 transition-colors border-b-2 ${
+                location.pathname.startsWith('/used')
+                  ? `${getThemeClasses('border')} text-[#111214] dark:text-white`
+                  : 'border-transparent text-[#5C5B57] dark:text-zinc-400 hover:text-[#111214] dark:hover:text-white'
+              }`}
+            >
+              <Repeat className="w-3.5 h-3.5" />
+              <span>المستعمل</span>
             </Link>
             {user && (
               <Link
@@ -548,6 +560,7 @@ function MainLayout() {
             <Route path="/store-site/:slug/variant/:productId/:variantId" element={<VariantDetail />} />
             <Route path="/search-stores" element={<StoreSearch />} />
             <Route path="/requests" element={<BuyerRequests />} />
+            <Route path="/used" element={<UsedMarketplace />} />
             <Route path="/watchlist" element={<Watchlist />} />
             <Route path="/safety-guide" element={<SafetyGuide />} />
             <Route path="*" element={<StoreFront />} />

@@ -20,7 +20,8 @@ import {
   Navigation, Loader2, EyeOff, RefreshCw, Percent, Gift, Truck, Layers, XCircle,
   Calendar, RotateCcw, ChevronRight, ChevronLeft, History, Tag,
   Building2, Wrench, Pill, Utensils, Car, Laptop, Shirt, Gavel, BellRing,
-  Megaphone, Layout, Type, LayoutGrid, ChevronDown, Ticket, Handshake
+  Megaphone, Layout, Type, LayoutGrid, ChevronDown, Ticket, Handshake,
+  MessageCircle, Mail
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { useNavigate, Link } from 'react-router-dom';
@@ -80,6 +81,14 @@ import {
   STORE_ACCENT_PALETTES,
   PLATFORM_FONTS
 } from '../lib/storeStyles';
+import {
+  PLATFORM_CONTACT_TYPES,
+  PlatformContactItem,
+  PlatformContactType,
+  buildContactHref,
+  getContactDefaultLabel,
+  sanitizeAdminContacts
+} from '../lib/contactUtils';
 
 const renderStoreCategoryIcon = (iconOrName?: string, className = 'w-4 h-4 shrink-0') => {
   const s = String(iconOrName || '').toLowerCase();
@@ -296,7 +305,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [showMobileAllSections, setShowMobileAllSections] = useState(false);
   const [profileSubTab, setProfileSubTab] = useState<'identity' | 'location' | 'style'>('identity');
-  const [settingsSubTab, setSettingsSubTab] = useState<'brand' | 'appearance' | 'banners' | 'security'>('brand');
+  const [settingsSubTab, setSettingsSubTab] = useState<'brand' | 'appearance' | 'banners' | 'contacts' | 'security'>('brand');
   const [categoriesSubTab, setCategoriesSubTab] = useState<'stores' | 'products'>('stores');
   const [walletsSubTab, setWalletsSubTab] = useState<'wallets' | 'coupons'>('wallets');
   const [ordersSubTab, setOrdersSubTab] = useState<'orders' | 'offers'>('orders');
@@ -4019,8 +4028,11 @@ export default function AdminDashboard() {
                     </div>
                     <button
                       onClick={() => {
-                        setDoc(doc(db, 'settings', 'global'), localSettings, { merge: true })
-                          .then(() => toast.success('تم الحفظ'))
+                        const cleanContacts = sanitizeAdminContacts(localSettings.adminContacts);
+                        const payload = { ...localSettings, adminContacts: cleanContacts };
+                        setLocalSettings(payload);
+                        setDoc(doc(db, 'settings', 'global'), payload, { merge: true })
+                          .then(() => toast.success('تم حفظ جميع الإعدادات'))
                           .catch(() => toast.error('فشل الحفظ'));
                       }}
                       className={`min-h-[44px] ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white px-6 py-2.5 rounded-lg font-bold text-xs transition`}
@@ -4035,6 +4047,7 @@ export default function AdminDashboard() {
                       { id: 'brand', label: 'الهوية والشعار', icon: <Store className="w-3.5 h-3.5" /> },
                       { id: 'appearance', label: 'المظهر والخطوط', icon: <Palette className="w-3.5 h-3.5" /> },
                       { id: 'banners', label: 'المساحة الإعلانية', icon: <ImageIcon className="w-3.5 h-3.5" /> },
+                      { id: 'contacts', label: 'تواصل معنا', icon: <Phone className="w-3.5 h-3.5" /> },
                       { id: 'security', label: 'الأمان والربط الذكي', icon: <KeyRound className="w-3.5 h-3.5" /> }
                     ].map(tab => (
                       <button
@@ -4334,6 +4347,211 @@ export default function AdminDashboard() {
                     </form>
                   </div>
                   )}
+
+                  {settingsSubTab === 'contacts' && (() => {
+                    const contactsList: PlatformContactItem[] = Array.isArray(localSettings.adminContacts)
+                      ? localSettings.adminContacts
+                      : [];
+                    const updateContactsList = (nextList: PlatformContactItem[]) => {
+                      setLocalSettings({ ...localSettings, adminContacts: nextList });
+                    };
+                    const handleAddContactChannel = (type: PlatformContactType) => {
+                      updateContactsList([
+                        ...contactsList,
+                        {
+                          type,
+                          label: getContactDefaultLabel(type),
+                          value: type === 'chat' ? 'admin' : '',
+                        },
+                      ]);
+                    };
+                    const handleSaveContacts = async () => {
+                      const clean = sanitizeAdminContacts(contactsList);
+                      try {
+                        await setDoc(doc(db, 'settings', 'global'), { adminContacts: clean }, { merge: true });
+                        setLocalSettings((prev: any) => ({ ...prev, adminContacts: clean }));
+                        toast.success('تم حفظ قنوات التواصل وتحديثها في المتجر');
+                      } catch {
+                        toast.error('تعذر حفظ قنوات التواصل');
+                      }
+                    };
+                    const getChannelBadgeIcon = (type: string) => {
+                      switch (type) {
+                        case 'whatsapp': return <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
+                        case 'phone': return <Phone className="w-4 h-4 text-[#111214] dark:text-[#F4F4F2]" />;
+                        case 'telegram': return <Send className="w-4 h-4 text-sky-600 dark:text-sky-400" />;
+                        case 'email': return <Mail className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
+                        case 'instagram': return <Instagram className="w-4 h-4 text-pink-600 dark:text-pink-400" />;
+                        case 'chat': return <MessageSquare className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />;
+                        default: return <Globe className="w-4 h-4 text-[#5C5B57] dark:text-zinc-400" />;
+                      }
+                    };
+
+                    return (
+                      <div className="space-y-5 bg-[#FAF9F6] dark:bg-[#101216] p-5 sm:p-6 rounded-lg border border-[#E5E2DA] dark:border-[#232730]">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E5E2DA] dark:border-[#232730]">
+                          <div>
+                            <h4 className="font-display text-base font-bold text-[#111214] dark:text-[#F4F4F2] flex items-center gap-2">
+                              <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                              <span>قنوات «تواصل معنا» في المنصة</span>
+                            </h4>
+                            <p className="text-xs text-[#5C5B57] dark:text-zinc-400 mt-0.5">
+                              أضف أرقام الواتساب، الاتصال المباشر، البريد الإلكتروني، أو روابط التواصل لتظهر بجانب وتحت دليل التسوق الآمن.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleSaveContacts}
+                            className={`min-h-[42px] px-5 py-2 rounded-lg ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white font-bold text-xs transition shrink-0`}
+                          >
+                            حفظ قنوات التواصل
+                          </button>
+                        </div>
+
+                        {/* Quick-Add Channel Types */}
+                        <div className="space-y-2">
+                          <span className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 block">
+                            إضافة وسيلة تواصل سريعة:
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {PLATFORM_CONTACT_TYPES.map((opt) => (
+                              <button
+                                key={opt.type}
+                                type="button"
+                                onClick={() => handleAddContactChannel(opt.type)}
+                                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] text-xs font-bold text-[#111214] dark:text-[#F4F4F2] inline-flex items-center gap-1.5 transition"
+                              >
+                                <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Configured Channels Editor */}
+                        {contactsList.length === 0 ? (
+                          <div className="p-6 rounded-lg border border-dashed border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] text-center space-y-2">
+                            <p className="text-xs sm:text-sm font-bold text-[#111214] dark:text-[#F4F4F2]">
+                              لا توجد قنوات تواصل مضافة حالياً
+                            </p>
+                            <p className="text-xs text-[#5C5B57] dark:text-zinc-400">
+                              اختر «واتساب» أو «اتصال هاتفي» أو أي وسيلة من الأعلى لإضافتها فوراً إلى المتجر.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            {contactsList.map((item, idx) => {
+                              const typeMeta = PLATFORM_CONTACT_TYPES.find((t) => t.type === item.type);
+                              return (
+                                <div
+                                  key={idx}
+                                  className="p-3.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+                                >
+                                  <div className="md:col-span-3 space-y-1">
+                                    <label className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 flex items-center gap-1.5">
+                                      {getChannelBadgeIcon(item.type)}
+                                      <span>نوع القناة</span>
+                                    </label>
+                                    <select
+                                      value={item.type || 'whatsapp'}
+                                      onChange={(e) => {
+                                        const nextType = e.target.value;
+                                        const next = [...contactsList];
+                                        const prevDefault = getContactDefaultLabel(item.type);
+                                        const shouldUpdateLabel = !item.label || item.label === prevDefault;
+                                        next[idx] = {
+                                          ...item,
+                                          type: nextType,
+                                          label: shouldUpdateLabel ? getContactDefaultLabel(nextType) : item.label,
+                                          value: nextType === 'chat' && !item.value ? 'admin' : item.value,
+                                        };
+                                        updateContactsList(next);
+                                      }}
+                                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] text-xs font-bold text-[#111214] dark:text-[#F4F4F2] outline-none"
+                                    >
+                                      {PLATFORM_CONTACT_TYPES.map((t) => (
+                                        <option key={t.type} value={t.type}>{t.label}</option>
+                                      ))}
+                                    </select>
+                                  </div>
+
+                                  <div className="md:col-span-3 space-y-1">
+                                    <label className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 block">
+                                      اسم العرض للمستخدم
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={item.label || ''}
+                                      onChange={(e) => {
+                                        const next = [...contactsList];
+                                        next[idx] = { ...item, label: e.target.value };
+                                        updateContactsList(next);
+                                      }}
+                                      placeholder={getContactDefaultLabel(item.type)}
+                                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] text-xs font-bold text-[#111214] dark:text-[#F4F4F2] outline-none"
+                                    />
+                                  </div>
+
+                                  <div className="md:col-span-5 space-y-1">
+                                    <label className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 block">
+                                      الرقم أو الرابط أو المعرف *
+                                    </label>
+                                    <input
+                                      type="text"
+                                      dir={typeMeta?.dir || 'ltr'}
+                                      value={item.value || ''}
+                                      onChange={(e) => {
+                                        const next = [...contactsList];
+                                        next[idx] = { ...item, value: e.target.value };
+                                        updateContactsList(next);
+                                      }}
+                                      placeholder={typeMeta?.placeholder || '96777xxxxxxx'}
+                                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] text-xs font-bold text-[#111214] dark:text-[#F4F4F2] outline-none tabular-nums"
+                                    />
+                                  </div>
+
+                                  <div className="md:col-span-1 flex justify-end">
+                                    <button
+                                      type="button"
+                                      onClick={() => updateContactsList(contactsList.filter((_, i) => i !== idx))}
+                                      aria-label="حذف القناة"
+                                      title="حذف القناة"
+                                      className="w-10 h-10 rounded-lg border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center justify-center transition"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Live Footer Preview */}
+                        {sanitizeAdminContacts(contactsList).length > 0 && (
+                          <div className="p-4 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] space-y-2.5">
+                            <span className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 block">
+                              معاينة الظهور بجانب دليل التسوق الآمن:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {sanitizeAdminContacts(contactsList).map((c, i) => (
+                                <a
+                                  key={i}
+                                  href={buildContactHref(c)}
+                                  target={c.type === 'chat' || c.type === 'phone' || c.type === 'email' ? undefined : '_blank'}
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] text-xs font-bold text-[#111214] dark:text-[#F4F4F2]"
+                                >
+                                  {getChannelBadgeIcon(c.type)}
+                                  <span>{c.label || getContactDefaultLabel(c.type)}</span>
+                                </a>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {settingsSubTab === 'banners' && (
                   <div className="space-y-5">

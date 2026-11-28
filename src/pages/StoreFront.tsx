@@ -4,11 +4,12 @@ import {
   BookmarkCheck, ChevronRight, ChevronLeft, LayoutGrid,
   Laptop, Smartphone, Shirt, Sparkles, MapPin, Watch,
   ShoppingBag, Heart, Home, Gamepad2, Tag, Search,
-  SlidersHorizontal, X, ArrowUpDown, ShieldCheck, Percent, Layers, Store, Gavel, Eye, Columns2, UserCheck, Bot, Star, CheckCircle
+  SlidersHorizontal, X, ArrowUpDown, ShieldCheck, Percent, Layers, Store, Gavel, Eye, Columns2, UserCheck, Bot, Star, CheckCircle,
+  PhoneCall, Repeat, Plus
 } from 'lucide-react';
 import { useAppContext } from '../AppContext';
 import { db } from '../firebase';
-import { collection, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, getDocs, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { Link, useNavigate } from 'react-router-dom';
 import ProductPublisherMiniCard from '../components/ProductPublisherMiniCard';
 import HeroBannerAds from '../components/HeroBannerAds';
@@ -17,11 +18,14 @@ import { isProductOfferActive, getProductOfferBadgeText } from '../lib/offerUtil
 import { getAvailableProductVariants, buildBaseProductForCart } from '../lib/variantUtils';
 import { getStockLimit, isItemOutOfStock, calculateSafeDeposit } from '../lib/stockUtils';
 import { safeLocalGet, safeLocalSet } from '../lib/deviceSafe';
+import { sanitizeAdminContacts } from '../lib/contactUtils';
+import { UsedProductItem, getUsedConditionLabel, getSellerRoleLabel } from '../lib/usedProducts';
 import { normalizeArabic } from '../services/storeAiEngine';
 
 const PreOrderModal = lazy(() => import('../components/PreOrderModal'));
 const ProductVariantsModal = lazy(() => import('../components/ProductVariantsModal'));
 const QuickViewModal = lazy(() => import('../components/QuickViewModal'));
+const ContactModal = lazy(() => import('../components/ContactModal'));
 
 const INITIAL_VISIBLE_PRODUCTS = 16;
 const PRODUCTS_BATCH_SIZE = 16;
@@ -68,6 +72,8 @@ function writeCompactDiskCache(products: any[], profiles: Record<string, any>) {
       stock: p.stock,
       available: p.available,
       averageRating: p.averageRating,
+      ratingCount: p.ratingCount,
+      soldCount: p.soldCount,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
       offerActive: p.offerActive,
@@ -306,6 +312,25 @@ const StoreFrontProductCard = memo(function StoreFrontProductCard({
             {product.title}
           </h3>
 
+          {(Number(product.averageRating || 0) > 0 || Number(product.soldCount || product.salesCount || 0) > 0) && (
+            <div className="flex items-center gap-2 text-[11px] text-[#5C5B57] dark:text-zinc-400 tabular-nums">
+              {Number(product.averageRating || 0) > 0 && (
+                <span className="inline-flex items-center gap-0.5 font-bold text-amber-600 dark:text-amber-400">
+                  <Star className="w-3 h-3 fill-current" />
+                  <span>{Number(product.averageRating).toFixed(1)}</span>
+                </span>
+              )}
+              {Number(product.averageRating || 0) > 0 && Number(product.soldCount || product.salesCount || 0) > 0 && (
+                <span aria-hidden="true">·</span>
+              )}
+              {Number(product.soldCount || product.salesCount || 0) > 0 && (
+                <span className="font-semibold">
+                  {Number(product.soldCount || product.salesCount || 0)} مبيعة
+                </span>
+              )}
+            </div>
+          )}
+
           {isNoDelivery && (
             <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 line-clamp-1">
               <Store className="w-3 h-3 shrink-0" />
@@ -472,10 +497,21 @@ const isProductInCategory = (product: any, catSlug: string, catName?: string) =>
   return false;
 };
 
+const getProductSoldCount = (p: any): number =>
+  Number(p?.soldCount ?? p?.salesCount ?? 0) || 0;
+
+const getProductDiscountPercent = (p: any): number => {
+  const offerPct = isProductOfferActive(p) ? Number(p?.offerDiscountPercent || 0) : 0;
+  const orig = Number(p?.originalPrice || 0);
+  const curr = Number(p?.price || 0);
+  const pricePct = orig > curr && orig > 0 ? Math.round(((orig - curr) / orig) * 100) : 0;
+  return Math.max(offerPct, pricePct);
+};
+
 export default function StoreFront() {
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc' | 'rating-desc'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'best-selling' | 'rating-desc' | 'discount-desc' | 'price-asc' | 'price-desc'>('newest');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [wideGrid, setWideGrid] = useState(false);
@@ -486,6 +522,7 @@ export default function StoreFront() {
   const [cityFilter, setCityFilter] = useState('all');
   const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'delivery' | 'pickup'>('all');
   const [followedOnly, setFollowedOnly] = useState(false);
+  const [showFooterContactModal, setShowFooterContactModal] = useState(false);
 
   const {
     addToCart,
@@ -496,7 +533,6 @@ export default function StoreFront() {
     login,
     favoriteIds,
     toggleFavorite,
-    recentlyViewedIds,
     followedStoreIds,
     openAiDrawer,
   } = useAppContext();
@@ -515,6 +551,7 @@ export default function StoreFront() {
   const [selectedPreOrderProduct, setSelectedPreOrderProduct] = useState<any | null>(null);
   const [variantsModalProduct, setVariantsModalProduct] = useState<any | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<any | null>(null);
+  const [recentUsedItems, setRecentUsedItems] = useState<UsedProductItem[]>([]);
 
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const categoriesScrollRef = useRef<HTMLDivElement>(null);
@@ -617,6 +654,16 @@ export default function StoreFront() {
           console.warn('StoreProfiles load notice:', err.message);
         });
     }
+
+    getDocs(query(collection(db, 'usedProducts'), orderBy('createdAt', 'desc'), limit(8)))
+      .then((snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as UsedProductItem))
+          .filter((u) => u.status === 'active')
+          .slice(0, 4);
+        setRecentUsedItems(list);
+      })
+      .catch(() => {});
 
     return () => {
       unsubProducts();
@@ -760,8 +807,31 @@ export default function StoreFront() {
     if (sortBy === 'price-desc') {
       return [...list].sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
     }
+    if (sortBy === 'best-selling') {
+      return [...list].sort(
+        (a, b) =>
+          getProductSoldCount(b) - getProductSoldCount(a) ||
+          Number(b.averageRating || 0) - Number(a.averageRating || 0) ||
+          Number(b.ratingCount || 0) - Number(a.ratingCount || 0) ||
+          (b._createdMs || 0) - (a._createdMs || 0)
+      );
+    }
     if (sortBy === 'rating-desc') {
-      return [...list].sort((a, b) => Number(b.averageRating || 0) - Number(a.averageRating || 0));
+      return [...list].sort(
+        (a, b) =>
+          Number(b.averageRating || 0) - Number(a.averageRating || 0) ||
+          Number(b.ratingCount || 0) - Number(a.ratingCount || 0) ||
+          getProductSoldCount(b) - getProductSoldCount(a) ||
+          (b._createdMs || 0) - (a._createdMs || 0)
+      );
+    }
+    if (sortBy === 'discount-desc') {
+      return [...list].sort(
+        (a, b) =>
+          getProductDiscountPercent(b) - getProductDiscountPercent(a) ||
+          Number(isProductOfferActive(b)) - Number(isProductOfferActive(a)) ||
+          (b._createdMs || 0) - (a._createdMs || 0)
+      );
     }
     return [...list].sort((a, b) => (b._createdMs || 0) - (a._createdMs || 0));
   }, [products, activeTab, allAvailableCategories, verifiedOnly, favoritesOnly, favoriteIdSet, followedOnly, followedStoreIdSet, deliveryFilter, cityFilter, minPrice, maxPrice, storeProfiles, deferredSearchQuery, sortBy]);
@@ -800,6 +870,11 @@ export default function StoreFront() {
     [getThemeClasses]
   );
 
+  const configuredContacts = useMemo(
+    () => sanitizeAdminContacts(settings?.adminContacts),
+    [settings?.adminContacts]
+  );
+
   const handleNavigate = useCallback((path: string) => navigate(path), [navigate]);
   const handleOpenPreOrder = useCallback((p: any) => setSelectedPreOrderProduct(p), []);
   const handleOpenVariants = useCallback((p: any) => setVariantsModalProduct(p), []);
@@ -807,15 +882,6 @@ export default function StoreFront() {
   const handleAskAi = useCallback(
     (p: any) => openAiDrawer(`ما تفاصيل التوصيل والسعر والحجز بالعربون لمنتج: ${p.title}`),
     [openAiDrawer]
-  );
-
-  const recentlyViewedProducts = useMemo(
-    () =>
-      recentlyViewedIds
-        .map((id) => products.find((p) => p.id === id))
-        .filter(Boolean)
-        .slice(0, 8),
-    [recentlyViewedIds, products]
   );
 
   const resetAllFilters = useCallback(() => {
@@ -888,7 +954,15 @@ export default function StoreFront() {
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                to="/used"
+                className="flex-1 sm:flex-none min-h-[44px] px-3.5 py-2.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] text-[#111214] dark:text-[#F4F4F2] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Repeat className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>قسم المستعمل</span>
+              </Link>
+
               <Link
                 to="/requests"
                 className="flex-1 sm:flex-none min-h-[44px] px-3.5 py-2.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] text-[#111214] dark:text-[#F4F4F2] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
@@ -986,9 +1060,9 @@ export default function StoreFront() {
           </div>
         </div>
 
-        {/* Smart Intent Discovery Presets */}
+        {/* Classifications & Smart Discovery Bar */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" dir="rtl">
-          <span className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 shrink-0">تصفية سريعة:</span>
+          <span className="text-[11px] font-bold text-[#5C5B57] dark:text-zinc-400 shrink-0">التصنيفات:</span>
           {[
             {
               label: 'الكل',
@@ -999,6 +1073,36 @@ export default function StoreFront() {
               label: 'الأعلى تقييماً',
               active: sortBy === 'rating-desc',
               onClick: () => setSortBy(sortBy === 'rating-desc' ? 'newest' : 'rating-desc'),
+            },
+            {
+              label: 'الأكثر مبيعاً',
+              active: sortBy === 'best-selling',
+              onClick: () => setSortBy(sortBy === 'best-selling' ? 'newest' : 'best-selling'),
+            },
+            {
+              label: 'الأحدث',
+              active: sortBy === 'newest' && hasAnyActiveFilter,
+              onClick: () => setSortBy('newest'),
+            },
+            {
+              label: 'العروض والتخفيضات',
+              active: activeTab === 'offers',
+              onClick: () => setActiveTab(activeTab === 'offers' ? 'all' : 'offers'),
+            },
+            {
+              label: 'الأكثر خصماً',
+              active: sortBy === 'discount-desc',
+              onClick: () => setSortBy(sortBy === 'discount-desc' ? 'newest' : 'discount-desc'),
+            },
+            {
+              label: 'الأقل سعراً',
+              active: sortBy === 'price-asc',
+              onClick: () => setSortBy(sortBy === 'price-asc' ? 'newest' : 'price-asc'),
+            },
+            {
+              label: 'الأعلى سعراً',
+              active: sortBy === 'price-desc',
+              onClick: () => setSortBy(sortBy === 'price-desc' ? 'newest' : 'price-desc'),
             },
             {
               label: 'تحت 15,000 ر.ي',
@@ -1114,9 +1218,11 @@ export default function StoreFront() {
                 className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] text-[#111214] dark:text-[#F4F4F2] text-xs font-bold outline-none cursor-pointer"
               >
                 <option value="newest">الأحدث</option>
+                <option value="best-selling">الأكثر مبيعاً</option>
+                <option value="rating-desc">الأعلى تقييماً</option>
+                <option value="discount-desc">الأكثر خصماً</option>
                 <option value="price-asc">الأقل سعراً</option>
                 <option value="price-desc">الأعلى سعراً</option>
-                <option value="rating-desc">الأعلى تقييماً</option>
               </select>
             </div>
 
@@ -1332,17 +1438,7 @@ export default function StoreFront() {
             )}
             <button
               type="button"
-              onClick={() => {
-                setActiveTab('all');
-                setSearchQuery('');
-                setVerifiedOnly(false);
-                setFavoritesOnly(false);
-                setFollowedOnly(false);
-                setMinPrice('');
-                setMaxPrice('');
-                setCityFilter('all');
-                setDeliveryFilter('all');
-              }}
+              onClick={resetAllFilters}
               className={`min-h-[40px] px-5 py-2 rounded-lg ${getThemeClasses('bg')} ${getThemeClasses('hover')} font-bold text-xs transition-colors`}
             >
               إعادة تعيين وعرض الكل
@@ -1389,40 +1485,88 @@ export default function StoreFront() {
         </>
       )}
 
-      {recentlyViewedProducts.length > 0 && (
-        <section className="pt-6 border-t border-[#E5E2DA] dark:border-[#232730] space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base sm:text-lg font-extrabold text-[#111214] dark:text-[#F4F4F2]">
-              شاهدته مؤخراً
+      {/* Used Marketplace Strip (Open to All Roles) */}
+      <section className="pt-6 border-t border-[#E5E2DA] dark:border-[#232730] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base sm:text-lg font-extrabold text-[#111214] dark:text-[#F4F4F2] flex items-center gap-2">
+              <Repeat className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>قسم المستعمل — بيع وشراء مباشر</span>
             </h2>
+            <p className="text-xs text-[#5C5B57] dark:text-zinc-400">
+              متاح لجميع الأعضاء والرتب لعرض المنتجات المستعملة للبيع والتواصل المباشر
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             <Link
-              to="/watchlist"
-              className="text-xs font-bold text-[#5C5B57] dark:text-zinc-400 hover:text-[#111214] dark:hover:text-white transition-colors"
+              to="/used?sell=1"
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg font-bold text-xs inline-flex items-center gap-1.5 transition-colors ${getThemeClasses('bg')} ${getThemeClasses('hover')}`}
             >
-              المفضلة والرادار
+              <Plus className="w-3.5 h-3.5" />
+              <span>بيع منتج مستعمل</span>
+            </Link>
+            <Link
+              to="/used"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] text-xs font-bold text-[#111214] dark:text-[#F4F4F2] inline-flex items-center gap-1 transition-colors"
+            >
+              <span>تصفح القسم</span>
+              <ChevronLeft className="w-3.5 h-3.5" />
             </Link>
           </div>
-          <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
-            {recentlyViewedProducts.map((item: any) => (
+        </div>
+
+        {recentUsedItems.length > 0 && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {recentUsedItems.map((u) => (
               <Link
-                key={item.id}
-                to={`/product/${item.id}`}
-                className="w-36 sm:w-44 shrink-0 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] p-2.5 hover:border-[#111214]/40 dark:hover:border-zinc-500 transition-colors space-y-2"
+                key={u.id}
+                to={`/used?id=${u.id}`}
+                className="p-3 rounded-xl border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] hover:border-[#111214]/40 dark:hover:border-zinc-500 transition-colors flex flex-col gap-2"
               >
-                <div className="aspect-square rounded-md overflow-hidden bg-[#EFEDE6] dark:bg-[#1C1F26]">
-                  <ProductCardImage src={item.image || item.images?.[0]} alt={item.title} />
+                <div className="aspect-[4/3] rounded-lg overflow-hidden bg-[#EFEDE6] dark:bg-[#1C1F26]">
+                  {u.image || u.images?.[0] ? (
+                    <img
+                      src={u.image || u.images[0]}
+                      alt={u.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[#5C5B57] dark:text-zinc-500">
+                      <ImageIcon className="w-6 h-6 opacity-45" />
+                    </div>
+                  )}
                 </div>
-                <p className="font-bold text-xs text-[#111214] dark:text-[#F4F4F2] line-clamp-1">
-                  {item.title}
-                </p>
-                <p className={`text-xs font-extrabold tabular-nums ${getThemeClasses('price')}`}>
-                  {Number(item.price || 0).toLocaleString()} ر.ي
-                </p>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-[10.5px] text-[#5C5B57] dark:text-zinc-400">
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                      {getUsedConditionLabel(u.condition)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate">{u.city}</span>
+                  </div>
+                  <p className="font-bold text-xs text-[#111214] dark:text-[#F4F4F2] line-clamp-1">
+                    {u.title}
+                  </p>
+                  <p className="text-[10.5px] text-[#5C5B57] dark:text-zinc-400 truncate">
+                    {u.sellerName} · {getSellerRoleLabel(u.sellerRole)}
+                  </p>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className={`text-xs sm:text-sm font-extrabold tabular-nums ${getThemeClasses('price')}`}>
+                    {Number(u.price || 0).toLocaleString()} ر.ي
+                  </span>
+                  {u.negotiable && (
+                    <span className="text-[10px] text-[#5C5B57] dark:text-zinc-400">(قابل للتفاوض)</span>
+                  )}
+                </div>
               </Link>
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* Featured Verified Stores Showcase Strip */}
       {featuredVerifiedStores.length > 0 && (
@@ -1487,19 +1631,44 @@ export default function StoreFront() {
         </section>
       )}
 
-      {/* Quiet Editorial Footer Link */}
-      <footer className="mt-10 pt-6 border-t border-[#E5E2DA] dark:border-[#232730] flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-right">
-        <p className="text-xs text-[#5C5B57] dark:text-zinc-400">
-          تسوق بثقة مع إرشادات جودة الخدمة وحماية المشتري داخل المنصة.
-        </p>
-        <Link
-          to="/safety-guide"
-          className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] text-[#111214] dark:text-[#F4F4F2] font-bold text-xs transition-colors"
-        >
-          <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>دليل التسوق الآمن وحماية المشتري</span>
-        </Link>
+      {/* Editorial Footer: Safety Guide & Contact Us Trigger */}
+      <footer className="mt-10 pt-6 border-t border-[#E5E2DA] dark:border-[#232730]">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-right">
+          <p className="text-xs text-[#5C5B57] dark:text-zinc-400">
+            تسوق بثقة مع إرشادات جودة الخدمة وحماية المشتري داخل المنصة.
+          </p>
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-2.5">
+            <Link
+              to="/safety-guide"
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] hover:bg-[#EFEDE6] dark:hover:bg-[#1C1F26] text-[#111214] dark:text-[#F4F4F2] font-bold text-xs transition-colors"
+            >
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>دليل التسوق الآمن وحماية المشتري</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setShowFooterContactModal(true)}
+              className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg font-bold text-xs transition-colors ${getThemeClasses('bg')} ${getThemeClasses('hover')}`}
+            >
+              <PhoneCall className="w-4 h-4 shrink-0" />
+              <span>تواصل معنا</span>
+            </button>
+          </div>
+        </div>
       </footer>
+
+      {showFooterContactModal && (
+        <Suspense fallback={null}>
+          <ContactModal
+            isOpen={showFooterContactModal}
+            onClose={() => setShowFooterContactModal(false)}
+            title={`تواصل معنا — ${settings?.storeName || 'متجر محيط'}`}
+            contacts={configuredContacts}
+            getThemeClasses={getThemeClasses}
+          />
+        </Suspense>
+      )}
 
       {quickViewProduct && (
         <Suspense fallback={null}>

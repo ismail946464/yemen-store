@@ -1330,11 +1330,8 @@ export function runStandaloneStoreAi(
     }
 
     case 'contact_support': {
-      const adminContacts = settings?.adminContacts || [];
-      const primaryPhone = String(adminContacts[0]?.phone || '').trim();
-      const phoneLine = primaryPhone ? `\n• رقم الدعم المباشر: ${primaryPhone}` : '';
       return {
-        reply: `مركز الدعم وخدمة العملاء في ${storeName}:\n\n• يمكنك التحدث مباشرة مع «إدارة المتجر» من القائمة الجانبية في صفحة المحادثات الحالية أو عبر الزر أدناه.${phoneLine}\n• متاحون يومياً لحل مشاكل الطلبات، توثيق المتاجر، وتفعيل مناديب التوصيل.`,
+        reply: `مركز الدعم وخدمة العملاء في ${storeName}:\n\n• يمكنك التحدث مباشرة مع «إدارة المتجر» من القائمة الجانبية في صفحة المحادثات الحالية أو عبر زر «فتح محادثة الإدارة» أدناه.\n• كما يمكنك الضغط على «تواصل معنا» في المتجر لعرض قنوات التواصل المعتمدة.\n• متاحون يومياً لحل مشاكل الطلبات، توثيق المتاجر، وتفعيل مناديب التوصيل.`,
         products: [],
         actions: [{ label: 'فتح محادثة الإدارة', route: '/contact?to=admin', kind: 'primary' }],
         suggestedQuestions: [

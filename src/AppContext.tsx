@@ -840,7 +840,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             allowUserThemeOverride: data.allowUserThemeOverride,
             showHeroBanner: data.showHeroBanner,
             storePublicUrl: data.storePublicUrl,
-            bannerMessage: data.bannerMessage
+            bannerMessage: data.bannerMessage,
+            adminContacts: Array.isArray(data.adminContacts) ? data.adminContacts : undefined
           };
           safeLocalSet('yemen_store_settings_cache_v1', JSON.stringify(lightCache));
         } catch {}

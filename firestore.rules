@@ -674,5 +674,41 @@ service cloud.firestore {
       allow update: if isValidId(questionId) && isValidProductQuestion(incoming());
       allow delete: if isValidId(questionId);
     }
+
+    function isValidUsedProduct(data) {
+      return data.keys().hasAll(['sellerId', 'sellerName', 'sellerRole', 'title', 'category', 'condition', 'price', 'negotiable', 'city', 'status', 'createdAt', 'updatedAt'])
+        && data.sellerId is string && data.sellerId.size() > 0 && data.sellerId.size() <= 128
+        && data.sellerName is string && data.sellerName.size() > 0 && data.sellerName.size() <= 150
+        && (!('sellerPhoto' in data) || data.sellerPhoto == null || (data.sellerPhoto is string && data.sellerPhoto.size() <= 900000))
+        && data.sellerRole in ['user', 'store', 'delivery', 'admin']
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2500))
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 100
+        && data.condition in ['like_new', 'very_good', 'good', 'fair']
+        && data.price is number && data.price >= 0
+        && data.negotiable is bool
+        && data.city is string && data.city.size() > 0 && data.city.size() <= 80
+        && (!('district' in data) || (data.district is string && data.district.size() <= 120))
+        && (!('usageDuration' in data) || (data.usageDuration is string && data.usageDuration.size() <= 120))
+        && (!('defectsNote' in data) || (data.defectsNote is string && data.defectsNote.size() <= 600))
+        && (!('image' in data) || data.image == null || (data.image is string && data.image.size() <= 900000))
+        && (!('images' in data) || (data.images is list && data.images.size() <= 5 && (data.images.size() == 0 || data.images[0] is string)))
+        && (!('contactPhone' in data) || data.contactPhone == null || (data.contactPhone is string && data.contactPhone.size() <= 50))
+        && (!('allowDelivery' in data) || data.allowDelivery is bool)
+        && data.status in ['active', 'reserved', 'sold', 'hidden']
+        && (!('viewsCount' in data) || (data.viewsCount is number && data.viewsCount >= 0))
+        && data.createdAt is string && data.createdAt.size() <= 100
+        && data.updatedAt is string && data.updatedAt.size() <= 100;
+    }
+
+    match /usedProducts/{usedId} {
+      allow read: if true;
+      allow create: if isValidId(usedId) && isValidUsedProduct(incoming());
+      allow update: if isValidId(usedId) && (
+        isValidUsedProduct(incoming()) ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'status', 'updatedAt'])
+      );
+      allow delete: if isValidId(usedId);
+    }
   }
 }

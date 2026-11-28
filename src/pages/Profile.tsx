@@ -4,7 +4,7 @@ import { db } from '../firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import {
   User, Shield, LogOut, Camera, Loader2, LayoutDashboard, Moon, Sun,
-  Lock, KeyRound, Palette, Bike, Store, BellRing
+  Lock, KeyRound, Palette, Bike, Store, BellRing, Repeat
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -226,6 +226,14 @@ export default function Profile() {
                   <span>بوابة مندوب التوصيل</span>
                 </Link>
               )}
+
+              <Link
+                to="/used"
+                className="w-full min-h-[42px] flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-bold text-xs border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#1C1F26] hover:bg-[#EFEDE6] dark:hover:bg-[#232730] text-[#111214] dark:text-[#F4F4F2] transition-colors"
+              >
+                <Repeat className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>قسم المستعمل — اعرض منتجاً للبيع</span>
+              </Link>
 
               <Link
                 to="/watchlist"

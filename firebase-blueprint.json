@@ -495,6 +495,36 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["productId", "storeId", "userId", "userName", "question", "createdAt", "updatedAt"]
+    },
+    "UsedProduct": {
+      "title": "Used Product",
+      "description": "Peer-to-peer and multi-role used product listing open to all user roles.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "sellerName": { "type": "string", "maxLength": 150 },
+        "sellerPhoto": { "type": ["string", "null"], "maxLength": 900000 },
+        "sellerRole": { "type": "string", "enum": ["user", "store", "delivery", "admin"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2500 },
+        "category": { "type": "string", "maxLength": 100 },
+        "condition": { "type": "string", "enum": ["like_new", "very_good", "good", "fair"] },
+        "price": { "type": "number" },
+        "negotiable": { "type": "boolean" },
+        "city": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 120 },
+        "usageDuration": { "type": "string", "maxLength": 120 },
+        "defectsNote": { "type": "string", "maxLength": 600 },
+        "image": { "type": ["string", "null"], "maxLength": 900000 },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "contactPhone": { "type": ["string", "null"], "maxLength": 50 },
+        "allowDelivery": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "reserved", "sold", "hidden"] },
+        "viewsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerRole", "title", "category", "condition", "price", "negotiable", "city", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -585,6 +615,10 @@
     "productQuestions/{questionId}": {
       "schema": { "$ref": "#/entities/ProductQuestion" },
       "description": "Public product Q&A threads."
+    },
+    "usedProducts/{usedId}": {
+      "schema": { "$ref": "#/entities/UsedProduct" },
+      "description": "Used marketplace items listed by any role (buyers, stores, couriers, admins)."
     }
   }
 }

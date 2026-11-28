@@ -14,6 +14,7 @@ import {
   ShoppingBag,
   Trash2,
   Image as ImageIcon,
+  Repeat,
 } from 'lucide-react';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -201,6 +202,7 @@ export default function CommandSearchModal() {
   if (!isSearchPaletteOpen) return null;
 
   const quickShortcuts = [
+    { label: 'قسم المستعمل', path: '/used', icon: Repeat },
     { label: 'تصفح المتاجر', path: '/search-stores', icon: Store },
     { label: 'المفضلة والرادار', path: '/watchlist', icon: Heart },
     { label: 'اطلب تسعيرة', path: '/requests', icon: Gavel },
