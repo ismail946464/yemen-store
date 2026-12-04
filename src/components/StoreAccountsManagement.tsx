@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import { safeCopyText, formatArabicDate } from '../lib/deviceSafe';
 import {
   tryApiJson,
+  shouldFallbackFromApiAttempt,
   directAdminListAccounts,
   directAdminCreateAccount,
   directAdminUpdateAccount,
@@ -58,7 +59,7 @@ export default function StoreAccountsManagement() {
       const attempt = await tryApiJson('/api/admin/accounts', {
         headers: { ...authHeaders }
       }, settings);
-      const data = attempt.available && attempt.data && attempt.status !== 401
+      const data = !shouldFallbackFromApiAttempt(attempt)
         ? attempt.data
         : await directAdminListAccounts();
       if (data.success && data.accounts) {
@@ -111,6 +112,12 @@ export default function StoreAccountsManagement() {
       return;
     }
 
+    const trimmedNewPass = newPassword.trim();
+    if (trimmedNewPass && trimmedNewPass.length < 4) {
+      toast.error('يجب ألا تقل كلمة المرور عن 4 أحرف');
+      return;
+    }
+
     setIsCreating(true);
     try {
       const authHeaders = await getAuthHeaders();
@@ -118,7 +125,7 @@ export default function StoreAccountsManagement() {
         email: newEmail.trim().toLowerCase(),
         name: newName.trim(),
         phone: newPhone.trim(),
-        password: newPassword.trim() || handleGenerateRandomPass(),
+        password: trimmedNewPass || handleGenerateRandomPass(),
         role: newRole
       };
       const attempt = await tryApiJson('/api/admin/accounts', {
@@ -129,7 +136,7 @@ export default function StoreAccountsManagement() {
         },
         body: JSON.stringify({ action: 'create', payload })
       }, settings);
-      const data = attempt.available && attempt.data && attempt.status !== 401
+      const data = !shouldFallbackFromApiAttempt(attempt)
         ? attempt.data
         : await directAdminCreateAccount(payload);
       if (data.success) {
@@ -155,12 +162,20 @@ export default function StoreAccountsManagement() {
     e.preventDefault();
     if (!editingAccount) return;
 
+    const trimmedUpdatedPass = updatedPassword.trim();
+    if (trimmedUpdatedPass && trimmedUpdatedPass.length < 4) {
+      toast.error('يجب ألا تقل كلمة المرور الجديدة عن 4 أحرف');
+      return;
+    }
+
     setIsUpdating(true);
     try {
       const authHeaders = await getAuthHeaders();
       const payload = {
+        id: editingAccount.uid,
         email: editingAccount.email,
-        password: updatedPassword.trim() || undefined,
+        name: editingAccount.name,
+        password: trimmedUpdatedPass || undefined,
         role: updatedRole
       };
       const attempt = await tryApiJson('/api/admin/accounts', {
@@ -171,7 +186,7 @@ export default function StoreAccountsManagement() {
         },
         body: JSON.stringify({ action: 'update', payload })
       }, settings);
-      const data = attempt.available && attempt.data && attempt.status !== 401
+      const data = !shouldFallbackFromApiAttempt(attempt)
         ? attempt.data
         : await directAdminUpdateAccount(payload);
       if (data.success) {
@@ -205,7 +220,7 @@ export default function StoreAccountsManagement() {
           payload: { email: deletingTarget.email, id: deletingTarget.uid }
         })
       }, settings);
-      const data = attempt.available && attempt.data && attempt.status !== 401
+      const data = !shouldFallbackFromApiAttempt(attempt)
         ? attempt.data
         : await directAdminDeleteAccount(deletingTarget.email, deletingTarget.uid);
       if (data.success) {
@@ -371,24 +386,30 @@ export default function StoreAccountsManagement() {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <div className="inline-flex items-center gap-2 bg-[#FAF9F6] dark:bg-[#101216] border border-[#E5E2DA] dark:border-[#232730] px-2.5 py-1 rounded-md font-mono text-xs font-bold text-[#111214] dark:text-[#F4F4F2]" dir="ltr">
-                          <span>{isPassRevealed ? acc.password : '••••••••'}</span>
-                          <button
-                            type="button"
-                            onClick={() => togglePasswordVisibility(acc.email)}
-                            className="text-[#5C5B57] dark:text-zinc-400 hover:text-[#111214] dark:hover:text-white transition"
-                          >
-                            {isPassRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(acc.password, `pass_${acc.email}`)}
-                            className="text-[#5C5B57] dark:text-zinc-400 hover:text-emerald-600 transition"
-                            title="نسخ كلمة المرور"
-                          >
-                            {copiedEmail === `pass_${acc.email}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
+                        {acc.password ? (
+                          <div className="inline-flex items-center gap-2 bg-[#FAF9F6] dark:bg-[#101216] border border-[#E5E2DA] dark:border-[#232730] px-2.5 py-1 rounded-md font-mono text-xs font-bold text-[#111214] dark:text-[#F4F4F2]" dir="ltr">
+                            <span>{isPassRevealed ? acc.password : '••••••••'}</span>
+                            <button
+                              type="button"
+                              onClick={() => togglePasswordVisibility(acc.email)}
+                              className="text-[#5C5B57] dark:text-zinc-400 hover:text-[#111214] dark:hover:text-white transition"
+                            >
+                              {isPassRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(acc.password, `pass_${acc.email}`)}
+                              className="text-[#5C5B57] dark:text-zinc-400 hover:text-emerald-600 transition"
+                              title="نسخ كلمة المرور"
+                            >
+                              {copiedEmail === `pass_${acc.email}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-bold bg-[#FAF9F6] dark:bg-[#101216] border border-[#E5E2DA] dark:border-[#232730] text-[#5C5B57] dark:text-zinc-400">
+                            بدون كلمة مرور (Google)
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4">

@@ -97,9 +97,85 @@ import {
 } from '../lib/appVersion';
 import {
   tryApiJson,
+  shouldFallbackFromApiAttempt,
   directAdminUpdateAccount,
   directAdminDeleteAccount
 } from '../lib/directAuthFallback';
+import { testGeminiKeyDirectClient } from '../services/geminiService';
+
+const sanitizeSettingsForFirestore = (raw: Record<string, any>): Record<string, any> => {
+  const stringLimits: Record<string, number> = {
+    storeName: 1000,
+    shortName: 120,
+    storeDescription: 2000,
+    storeLogo: 1800000,
+    siteIcon: 1800000,
+    siteIconShape: 50,
+    siteIconBg: 50,
+    siteIconSize: 50,
+    storePublicUrl: 2000,
+    storeHandle: 100,
+    geminiApiKey: 300,
+    storeTheme: 100,
+    storeFont: 100,
+    heroBanner: 1800000,
+    heroTitle: 500,
+    heroSubtitle: 2000,
+    heroButtonText: 100,
+    heroLink: 2000,
+    bannerMessage: 2000,
+    themeColor: 100,
+    customCss: 20000,
+    storeFonts: 200,
+    seoTitle: 200,
+    seoDescription: 500,
+    seoKeywords: 500,
+    appLatestVersion: 50,
+    appDownloadUrl: 2000,
+    appReleaseNotes: 2000,
+    appUpdateId: 100,
+    appUpdatePublishedAt: 100
+  };
+  const boolKeys = [
+    'siteIconBorder',
+    'showHeroBanner',
+    'autoCleanupEnabled',
+    'allowUserThemeOverride',
+    'appUpdateEnabled',
+    'appForceUpdate'
+  ];
+
+  const out: Record<string, any> = {};
+  for (const [k, limit] of Object.entries(stringLimits)) {
+    const val = raw?.[k];
+    if (val !== undefined && val !== null) {
+      const str = String(val);
+      out[k] = k === 'geminiApiKey' || k === 'storePublicUrl' ? str.trim().slice(0, limit) : str.slice(0, limit);
+    }
+  }
+  for (const k of boolKeys) {
+    const val = raw?.[k];
+    if (val !== undefined && val !== null) {
+      out[k] = Boolean(val);
+    }
+  }
+  if (raw?.cleanupMonths !== undefined && raw?.cleanupMonths !== null && Number.isFinite(Number(raw.cleanupMonths))) {
+    out.cleanupMonths = Math.max(1, Math.round(Number(raw.cleanupMonths)));
+  }
+  if (Array.isArray(raw?.adminContacts)) {
+    out.adminContacts = sanitizeAdminContacts(raw.adminContacts);
+  }
+  if (Array.isArray(raw?.features)) {
+    out.features = raw.features.slice(0, 100);
+  }
+  if (raw?.discoveryConfig && typeof raw.discoveryConfig === 'object' && !Array.isArray(raw.discoveryConfig)) {
+    out.discoveryConfig = raw.discoveryConfig;
+  }
+  if (Object.keys(out).length === 0) {
+    out.storeName = DEFAULT_STORE_NAME;
+  }
+  return out;
+};
 
 const renderStoreCategoryIcon = (iconOrName?: string, className = 'w-4 h-4 shrink-0') => {
   const s = String(iconOrName || '').toLowerCase();
@@ -415,7 +491,7 @@ export default function AdminDashboard() {
         headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify({ action: 'update', payload })
       }, settings);
-      const data = attempt.available && attempt.data && attempt.status !== 401
+      const data = !shouldFallbackFromApiAttempt(attempt)
         ? attempt.data
         : await directAdminUpdateAccount(payload);
       if (!data.success) {
@@ -528,24 +604,51 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleTestGeminiKey = async () => {
-    setIsTestingGemini(true);
-    const toastId = toast.loading('جاري اختبار الاتصال بنظام الذكاء الاصطناعي للمتجر...');
+  const handleSaveGeminiKey = async () => {
+    const cleanKey = String(localSettings.geminiApiKey || '').trim();
+    setIsSaving(true);
     try {
+      await setDoc(doc(db, 'settings', 'global'), { geminiApiKey: cleanKey }, { merge: true });
+      setLocalSettings((prev: any) => ({ ...prev, geminiApiKey: cleanKey }));
+      toast.success(cleanKey ? 'تم حفظ وتفعيل مفتاح المستشار الذكي بنجاح!' : 'تم مسح مفتاح Gemini API');
+    } catch (err: any) {
+      toast.error('تعذر حفظ المفتاح: ' + (err?.message || 'خطأ غير معروف'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleTestGeminiKey = async () => {
+    const cleanKey = String(localSettings.geminiApiKey || '').trim();
+    if (!cleanKey) {
+      toast.error('يرجى إدخال مفتاح Gemini API أولاً');
+      return;
+    }
+
+    setIsTestingGemini(true);
+    const toastId = toast.loading('جاري حفظ المفتاح واختبار الاتصال بنظام Gemini...');
+    try {
+      await setDoc(doc(db, 'settings', 'global'), { geminiApiKey: cleanKey }, { merge: true }).catch(() => {});
+
       const headers = await getAuthHeaders();
-      const res = await fetch('/api/ai/test-gemini', {
+      const attempt = await tryApiJson('/api/ai/test-gemini', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify({ apiKey: localSettings.geminiApiKey })
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message || 'تم الاتصال بنجاح!', { id: toastId });
+        body: JSON.stringify({ apiKey: cleanKey })
+      }, settings);
+
+      const data = !shouldFallbackFromApiAttempt(attempt)
+        ? attempt.data
+        : await testGeminiKeyDirectClient(cleanKey);
+
+      if (data?.success) {
+        setLocalSettings((prev: any) => ({ ...prev, geminiApiKey: cleanKey }));
+        toast.success(data.message || 'تم الاتصال وتفعيل المفتاح بنجاح!', { id: toastId });
       } else {
-        toast.error(data.message || 'فشل الاتصال', { id: toastId });
+        toast.error(data?.message || 'فشل الاتصال بنظام Gemini', { id: toastId });
       }
     } catch (err: any) {
-      toast.error('حدث خطأ في الاتصال: ' + err.message, { id: toastId });
+      toast.error('حدث خطأ في الاتصال: ' + (err?.message || 'خطأ غير معروف'), { id: toastId });
     } finally {
       setIsTestingGemini(false);
     }
@@ -1275,7 +1378,7 @@ export default function AdminDashboard() {
               payload: { email: targetEmail, id: targetId }
             })
           }, settings);
-          if (!attempt.available || attempt.status === 401) {
+          if (shouldFallbackFromApiAttempt(attempt)) {
             await directAdminDeleteAccount(targetEmail, targetId);
           }
         } catch (e: any) {
@@ -1382,8 +1485,8 @@ export default function AdminDashboard() {
             payload: { id: userId, email: targetUser?.email, role }
           })
         }, settings);
-        if (!attempt.available || attempt.status === 401) {
-          await directAdminUpdateAccount({ id: userId, email: targetUser?.email, role: role as any });
+        if (shouldFallbackFromApiAttempt(attempt)) {
+          await directAdminUpdateAccount({ id: userId, email: targetUser?.email, name: targetUser?.name, role: role as any });
         }
       } catch (backendErr) {
         console.warn('Backend role update notice:', backendErr);
@@ -3892,9 +3995,19 @@ export default function AdminDashboard() {
                           التحكم بالحسابات وتعيين وترقية الرتب وإدارة الصلاحيات
                         </p>
                       </div>
-                      <span className="px-3 py-1.5 rounded-md bg-[#FAF9F6] dark:bg-[#101216] border border-[#E5E2DA] dark:border-[#232730] text-xs font-bold text-[#111214] dark:text-[#F4F4F2] tabular-nums self-start sm:self-auto">
-                        إجمالي الحسابات: {uniqueUsers.length}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() => handleTabClick('store-accounts')}
+                          className={`min-h-[40px] px-4 py-2 ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5`}
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>إضافة حساب جديد</span>
+                        </button>
+                        <span className="px-3 py-2 rounded-md bg-[#FAF9F6] dark:bg-[#101216] border border-[#E5E2DA] dark:border-[#232730] text-xs font-bold text-[#111214] dark:text-[#F4F4F2] tabular-nums">
+                          إجمالي الحسابات: {uniqueUsers.length}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="border border-[#E5E2DA] dark:border-[#232730] rounded-lg overflow-hidden">
@@ -4037,12 +4150,16 @@ export default function AdminDashboard() {
                     </div>
                     <button
                       onClick={() => {
-                        const cleanContacts = sanitizeAdminContacts(localSettings.adminContacts);
-                        const payload = { ...localSettings, adminContacts: cleanContacts };
-                        setLocalSettings(payload);
-                        setDoc(doc(db, 'settings', 'global'), payload, { merge: true })
+                        const cleanPayload = sanitizeSettingsForFirestore(localSettings);
+                        const payloadSize = new Blob([JSON.stringify(cleanPayload)]).size;
+                        if (payloadSize > 950000) {
+                          toast.error('حجم الصور أو البيانات في الإعدادات كبير جداً. يرجى تصغير حجم الشعار أو البنر والمحاولة مجدداً.');
+                          return;
+                        }
+                        setLocalSettings((prev: any) => ({ ...prev, ...cleanPayload }));
+                        setDoc(doc(db, 'settings', 'global'), cleanPayload, { merge: true })
                           .then(() => toast.success('تم حفظ جميع الإعدادات'))
-                          .catch(() => toast.error('فشل الحفظ'));
+                          .catch((err: any) => toast.error('فشل الحفظ: ' + (err?.message || 'تحقق من الصلاحيات')));
                       }}
                       className={`min-h-[44px] ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white px-6 py-2.5 rounded-lg font-bold text-xs transition`}
                     >
@@ -4136,14 +4253,26 @@ export default function AdminDashboard() {
                         />
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={handleTestGeminiKey}
-                            disabled={isTestingGemini}
-                            className={`min-h-[40px] px-4 py-2 ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white rounded-lg text-xs font-bold transition disabled:opacity-50`}
-                          >
-                            {isTestingGemini ? 'جاري الفحص...' : 'اختبار الاتصال'}
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleSaveGeminiKey}
+                              disabled={isSaving}
+                              className="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>حفظ وتفعيل المفتاح</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={handleTestGeminiKey}
+                              disabled={isTestingGemini}
+                              className={`min-h-[40px] px-4 py-2 ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white rounded-lg text-xs font-bold transition disabled:opacity-50`}
+                            >
+                              {isTestingGemini ? 'جاري الفحص...' : 'اختبار الاتصال'}
+                            </button>
+                          </div>
 
                           <a
                             href="https://aistudio.google.com/app/apikey"
@@ -4765,9 +4894,15 @@ export default function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => {
-                          setDoc(doc(db, 'settings', 'global'), localSettings, { merge: true })
+                          const cleanPayload = sanitizeSettingsForFirestore(localSettings);
+                          const payloadSize = new Blob([JSON.stringify(cleanPayload)]).size;
+                          if (payloadSize > 950000) {
+                            toast.error('حجم صورة الشعار أو الأيقونة كبير جداً. يرجى اختيار صورة أصغر.');
+                            return;
+                          }
+                          setDoc(doc(db, 'settings', 'global'), cleanPayload, { merge: true })
                             .then(() => toast.success('تم حفظ إعدادات الأيقونة والشعار بنجاح!'))
-                            .catch(() => toast.error('فشل الحفظ'));
+                            .catch((err: any) => toast.error('فشل الحفظ: ' + (err?.message || 'تحقق من الصلاحيات')));
                         }}
                         className="min-h-[44px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition flex items-center gap-2 self-start"
                       >
@@ -5583,9 +5718,10 @@ export default function AdminDashboard() {
                       </button>
                       <button
                         onClick={() => {
-                          setDoc(doc(db, 'settings', 'global'), localSettings, { merge: true })
+                          const cleanPayload = sanitizeSettingsForFirestore(localSettings);
+                          setDoc(doc(db, 'settings', 'global'), cleanPayload, { merge: true })
                             .then(() => toast.success('تم حفظ إعدادات السيرفر'))
-                            .catch(() => toast.error('فشل الحفظ'));
+                            .catch((err: any) => toast.error('فشل الحفظ: ' + (err?.message || 'تحقق من الصلاحيات')));
                         }}
                         className={`min-h-[44px] ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white px-5 py-2 rounded-lg font-bold text-xs transition`}
                       >

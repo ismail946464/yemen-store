@@ -22,6 +22,7 @@ import { ThemeColor, VALID_THEME_IDS } from './lib/storeStyles';
 import { normalizeGlobalSettingsBranding } from './lib/brandUtils';
 import {
   tryApiJson,
+  shouldFallbackFromApiAttempt,
   directLoginWithFirestore,
   directRegisterWithFirestore,
   directUpdateProfileWithFirestore,
@@ -862,10 +863,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         let authUser: any = currentUser;
-        if (currentUser.email && currentUser.email.toLowerCase() === '1ismaai0lll@gmail.com') {
+        if (currentUser.email && currentUser.email.trim().toLowerCase() === '1ismaai0lll@gmail.com') {
           authUser = {
-            ...currentUser,
             uid: 'MQAwCYqFztd2PZbV1fRMxKRqoYX2',
+            email: currentUser.email.trim().toLowerCase(),
+            displayName: currentUser.displayName,
+            photoURL: currentUser.photoURL,
             role: 'admin'
           };
         }
@@ -925,7 +928,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
               return prev;
             }
             return {
-              ...prev,
+              uid: prev.uid,
+              email: prev.email,
               displayName: newName,
               photoURL: newPhoto,
               role: newRole
@@ -984,6 +988,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (!dupSnap.empty) {
               const existingData = dupSnap.docs[0].data();
               setUserData(existingData);
+              setUser((prev: any) =>
+                prev
+                  ? {
+                      uid: prev.uid,
+                      email: prev.email,
+                      displayName: existingData.name || prev.displayName,
+                      photoURL: existingData.photoURL || prev.photoURL || '',
+                      role: existingData.role || prev.role
+                    }
+                  : prev
+              );
+              setDoc(
+                userDocRef,
+                {
+                  ...existingData,
+                  lastSeen: new Date().toISOString(),
+                  isOnline: true
+                },
+                { merge: true }
+              ).catch(() => {});
               setLoading(false);
               return;
             }
@@ -1261,13 +1285,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
       }, settings);
 
-      const data = attempt.available && attempt.data && attempt.status !== 401
+      const data = !shouldFallbackFromApiAttempt(attempt)
         ? attempt.data
         : await directChangePasswordWithFirestore({
             email: targetEmail || user.email || '',
             newPassword: newPassword.trim(),
             currentPassword: currentPassword?.trim() || undefined,
-            isAdmin: user.role === 'admin' || user.email?.toLowerCase() === '1ismaai0lll@gmail.com'
+            isAdmin:
+              userData?.role === 'admin' ||
+              (user as any)?.role === 'admin' ||
+              user.email?.trim().toLowerCase() === '1ismaai0lll@gmail.com'
           });
 
       return {
@@ -1430,11 +1457,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const cartTotal = useMemo(() => cart.reduce((sum, item) => sum + ((Number(item.product.price) || 0) * item.quantity), 0), [cart]);
   
-  const isMasterAdmin = user?.email === '1ismaai0lll@gmail.com';
-  const isAdmin = userData?.role === 'admin' || isMasterAdmin;
-  const isStore = userData?.role === 'store';
-  const isDelivery = userData?.role === 'delivery';
-  const userRole = userData?.role || null;
+  const isMasterAdmin = user?.email?.trim().toLowerCase() === '1ismaai0lll@gmail.com';
+  const isAdmin = userData?.role === 'admin' || (user as any)?.role === 'admin' || isMasterAdmin;
+  const isStore = (userData?.role || (user as any)?.role) === 'store';
+  const isDelivery = (userData?.role || (user as any)?.role) === 'delivery';
+  const userRole = userData?.role || (user as any)?.role || null;
 
   const getThemeClasses = useCallback((type: 'bg' | 'text' | 'hover' | 'border' | 'bgLight' | 'textDark' | 'badge' | 'ring' | 'gradient' | 'activeTab' | 'price' | 'pageBg' | 'cardBg' | 'headerBg' | 'verified'): string => {
     switch (effectiveTheme) {

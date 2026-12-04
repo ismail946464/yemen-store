@@ -81,11 +81,21 @@ export async function verifyAuthToken(authHeader?: string): Promise<AuthUser | n
         const payload = JSON.parse(Buffer.from(payloadBase64, "base64url").toString("utf8"));
         const now = Math.floor(Date.now() / 1000);
         if (payload.exp && payload.exp > now && payload.email) {
-          const isMaster = payload.email.toLowerCase() === "1ismaai0lll@gmail.com";
+          const normEmail = String(payload.email).trim().toLowerCase();
+          const isMaster = normEmail === "1ismaai0lll@gmail.com";
+          let resolvedRole = isMaster ? "admin" : (payload.role || "user");
+          if (!isMaster && resolvedRole !== "admin") {
+            try {
+              const fresh = await getAccountByEmail(normEmail, true);
+              if (fresh?.role) resolvedRole = fresh.role;
+            } catch {
+              // ignore
+            }
+          }
           return {
             uid: payload.uid,
-            email: payload.email,
-            role: isMaster ? "admin" : (payload.role || "user"),
+            email: normEmail,
+            role: resolvedRole,
             isMasterAdmin: isMaster
           };
         }
@@ -150,7 +160,7 @@ export async function verifyAuthToken(authHeader?: string): Promise<AuthUser | n
     let resolvedRole = isMaster ? "admin" : (tokenRole || "user");
     if (!isMaster) {
       try {
-        const stored = await getAccountByEmail(verifiedEmail);
+        const stored = await getAccountByEmail(verifiedEmail, true);
         if (stored?.role) {
           resolvedRole = stored.role;
         }

@@ -169,6 +169,16 @@ export interface ApiJsonAttempt {
   data?: any;
 }
 
+export function shouldFallbackFromApiAttempt(attempt: ApiJsonAttempt): boolean {
+  return (
+    !attempt.available ||
+    !attempt.data ||
+    attempt.status === 401 ||
+    attempt.status === 403 ||
+    attempt.status >= 500
+  );
+}
+
 export async function tryApiJson(
   path: string,
   options: RequestInit = {},
@@ -562,16 +572,104 @@ export async function directChangePasswordWithFirestore(input: {
   return { success: true, message: 'تم تغيير وتحديث كلمة المرور بنجاح' };
 }
 
+async function ensureStoreProfileDoc(account: DirectStoreAccount) {
+  if (account.role !== 'store' || !account.uid) return;
+  try {
+    const profileRef = doc(db, 'storeProfiles', account.uid);
+    const snap = await getDoc(profileRef);
+    if (!snap.exists()) {
+      await setDoc(
+        profileRef,
+        {
+          storeName: account.name || 'متجر جديد',
+          ownerName: account.name || 'تاجر',
+          phone: account.phone || '',
+          email: account.email,
+          verified: false,
+          createdAt: account.createdAt || new Date().toISOString()
+        },
+        { merge: true }
+      );
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
 export async function directAdminListAccounts(): Promise<{
   success: boolean;
   accounts: DirectStoreAccount[];
 }> {
-  const snap = await getDocs(collection(db, 'storeAccounts'));
-  const list: DirectStoreAccount[] = [];
-  snap.forEach((d) => {
-    const acc = d.data() as DirectStoreAccount;
-    if (acc?.email) list.push(acc);
-  });
+  const byEmail = new Map<string, DirectStoreAccount>();
+
+  try {
+    const snap = await getDocs(collection(db, 'storeAccounts'));
+    snap.forEach((d) => {
+      const acc = d.data() as DirectStoreAccount;
+      if (acc?.email) {
+        const key = acc.email.trim().toLowerCase();
+        byEmail.set(key, {
+          ...acc,
+          email: key,
+          uid: key === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : acc.uid,
+          role: key === MASTER_ADMIN_EMAIL ? 'admin' : acc.role || 'user'
+        });
+      }
+    });
+  } catch {
+    // continue and read users fallback
+  }
+
+  try {
+    const usersSnap = await getDocs(collection(db, 'users'));
+    usersSnap.forEach((d) => {
+      const u = d.data() || {};
+      const email = String(u.email || '').trim().toLowerCase();
+      if (!email) return;
+      const existing = byEmail.get(email);
+      if (!existing) {
+        byEmail.set(email, {
+          uid: email === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : d.id,
+          email,
+          name: String(u.name || email.split('@')[0] || 'مستخدم'),
+          phone: String(u.phone || ''),
+          photoURL: String(u.photoURL || ''),
+          password: email === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_DEFAULT_PASS : '',
+          passwordHash: '',
+          role: email === MASTER_ADMIN_EMAIL ? 'admin' : ((u.role as any) || 'user'),
+          status: 'active',
+          pointsBalance: Number(u.pointsBalance || 0),
+          agreedToDisclaimer: Boolean(u.agreedToDisclaimer),
+          createdAt: String(u.createdAt || new Date().toISOString()),
+          lastLoginAt: String(u.lastSeen || u.createdAt || new Date().toISOString())
+        });
+      } else if (u.role && existing.role !== 'admin' && u.role === 'admin') {
+        existing.role = 'admin';
+      }
+    });
+  } catch {
+    // ignore
+  }
+
+  if (!byEmail.has(MASTER_ADMIN_EMAIL)) {
+    byEmail.set(MASTER_ADMIN_EMAIL, {
+      uid: MASTER_ADMIN_UID,
+      email: MASTER_ADMIN_EMAIL,
+      name: 'Ismail Ali',
+      phone: '',
+      photoURL: '',
+      password: MASTER_ADMIN_DEFAULT_PASS,
+      passwordHash: await hashPasswordClient(MASTER_ADMIN_DEFAULT_PASS),
+      role: 'admin',
+      status: 'active',
+      pointsBalance: 10000,
+      agreedToDisclaimer: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      lastLoginAt: new Date().toISOString()
+    });
+  }
+
+  const list = Array.from(byEmail.values());
   list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   return { success: true, accounts: list };
 }
@@ -583,36 +681,60 @@ export async function directAdminCreateAccount(payload: {
   role?: 'admin' | 'store' | 'user' | 'delivery';
   phone?: string;
 }) {
-  const normalizedEmail = String(payload.email || '').trim().toLowerCase();
-  if (!normalizedEmail || !normalizedEmail.includes('@')) {
-    return { success: false, message: 'يرجى إدخال بريد إلكتروني صالح' };
+  try {
+    const normalizedEmail = String(payload.email || '').trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes('@')) {
+      return { success: false, message: 'يرجى إدخال بريد إلكتروني صالح' };
+    }
+
+    const rawPass = String(payload.password || '').trim();
+    if (rawPass && rawPass.length < 4) {
+      return { success: false, message: 'يجب ألا تقل كلمة المرور عن 4 أحرف' };
+    }
+
+    const docId = await getAccountDocIdClient(normalizedEmail);
+    const existing = await getDoc(doc(db, 'storeAccounts', docId));
+    if (existing.exists()) {
+      return { success: false, message: 'هذا البريد مسجل بالفعل في المتجر' };
+    }
+
+    let resolvedUid = normalizedEmail === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : `u_${docId.slice(4)}`;
+    try {
+      const q = query(collection(db, 'users'), where('email', '==', normalizedEmail));
+      const uSnap = await getDocs(q);
+      if (!uSnap.empty) {
+        resolvedUid = normalizedEmail === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : uSnap.docs[0].id;
+      }
+    } catch {
+      // ignore
+    }
+
+    const password = rawPass || `MH-${Math.floor(100000 + Math.random() * 900000)}`;
+    const nowIso = new Date().toISOString();
+    const account: DirectStoreAccount = {
+      uid: resolvedUid,
+      email: normalizedEmail,
+      name: (String(payload.name || '').trim() || 'مستخدم جديد').slice(0, 100),
+      phone: String(payload.phone || '').trim().slice(0, 50),
+      password: password.slice(0, 100),
+      passwordHash: await hashPasswordClient(password),
+      role: normalizedEmail === MASTER_ADMIN_EMAIL ? 'admin' : (payload.role || 'user'),
+      status: 'active',
+      pointsBalance: 0,
+      agreedToDisclaimer: true,
+      createdAt: nowIso,
+      lastLoginAt: nowIso
+    };
+
+    await saveAccountToFirestore(account);
+    await ensureStoreProfileDoc(account);
+    return { success: true, message: 'تم إنشاء الحساب بنجاح', account };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'فشل إنشاء الحساب في قاعدة البيانات'
+    };
   }
-
-  const docId = await getAccountDocIdClient(normalizedEmail);
-  const existing = await getDoc(doc(db, 'storeAccounts', docId));
-  if (existing.exists()) {
-    return { success: false, message: 'هذا البريد مسجل بالفعل في المتجر' };
-  }
-
-  const password = String(payload.password || '').trim() || `MH-${Math.floor(100000 + Math.random() * 900000)}`;
-  const nowIso = new Date().toISOString();
-  const account: DirectStoreAccount = {
-    uid: normalizedEmail === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : `u_${docId.slice(4)}`,
-    email: normalizedEmail,
-    name: (String(payload.name || '').trim() || 'مستخدم جديد').slice(0, 100),
-    phone: String(payload.phone || '').trim().slice(0, 50),
-    password: password.slice(0, 100),
-    passwordHash: await hashPasswordClient(password),
-    role: payload.role || 'user',
-    status: 'active',
-    pointsBalance: 0,
-    agreedToDisclaimer: true,
-    createdAt: nowIso,
-    lastLoginAt: nowIso
-  };
-
-  await saveAccountToFirestore(account);
-  return { success: true, message: 'تم إنشاء الحساب بنجاح', account };
 }
 
 export async function directAdminUpdateAccount(payload: {
@@ -624,58 +746,91 @@ export async function directAdminUpdateAccount(payload: {
   phone?: string;
   status?: 'active' | 'suspended';
 }) {
-  const targetEmail = String(payload.email || '').trim().toLowerCase();
-  const targetId = String(payload.id || '').trim();
-  let account = targetEmail ? (await getAccountFromFirestore(targetEmail)).account : null;
+  try {
+    const targetEmail = String(payload.email || '').trim().toLowerCase();
+    const targetId = String(payload.id || '').trim();
+    let account = targetEmail ? (await getAccountFromFirestore(targetEmail)).account : null;
 
-  if (!account && targetId) {
-    const snap = await getDocs(collection(db, 'storeAccounts'));
-    snap.forEach((d) => {
-      const a = d.data() as DirectStoreAccount;
-      if (a.uid === targetId) account = a;
-    });
-  }
+    if (!account && targetId) {
+      const snap = await getDocs(collection(db, 'storeAccounts'));
+      snap.forEach((d) => {
+        const a = d.data() as DirectStoreAccount;
+        if (a.uid === targetId) account = a;
+      });
+    }
 
-  if (!account && targetEmail) {
-    const docId = await getAccountDocIdClient(targetEmail);
-    const nowIso = new Date().toISOString();
-    account = {
-      uid: targetId || (targetEmail === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : `u_${docId.slice(4)}`),
-      email: targetEmail,
-      name: (String(payload.name || '').trim() || targetEmail.split('@')[0] || 'مستخدم').slice(0, 100),
-      phone: String(payload.phone || '').trim().slice(0, 50),
-      password: '',
-      passwordHash: '',
-      role: targetEmail === MASTER_ADMIN_EMAIL ? 'admin' : (payload.role || 'user'),
-      status: payload.status || 'active',
-      pointsBalance: 0,
-      agreedToDisclaimer: true,
-      createdAt: nowIso,
-      lastLoginAt: nowIso
+    if (!account && targetId) {
+      const uSnap = await getDoc(doc(db, 'users', targetId));
+      if (uSnap.exists()) {
+        const u = uSnap.data() || {};
+        const uEmail = String(u.email || targetEmail || '').trim().toLowerCase();
+        if (uEmail) {
+          account = {
+            uid: uEmail === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : targetId,
+            email: uEmail,
+            name: String(u.name || uEmail.split('@')[0] || 'مستخدم').slice(0, 100),
+            phone: String(u.phone || '').slice(0, 50),
+            photoURL: String(u.photoURL || ''),
+            password: '',
+            passwordHash: '',
+            role: uEmail === MASTER_ADMIN_EMAIL ? 'admin' : ((u.role as any) || 'user'),
+            status: 'active',
+            pointsBalance: Number(u.pointsBalance || 0),
+            agreedToDisclaimer: true,
+            createdAt: String(u.createdAt || new Date().toISOString()),
+            lastLoginAt: new Date().toISOString()
+          };
+        }
+      }
+    }
+
+    if (!account && targetEmail) {
+      const docId = await getAccountDocIdClient(targetEmail);
+      const nowIso = new Date().toISOString();
+      account = {
+        uid: targetId || (targetEmail === MASTER_ADMIN_EMAIL ? MASTER_ADMIN_UID : `u_${docId.slice(4)}`),
+        email: targetEmail,
+        name: (String(payload.name || '').trim() || targetEmail.split('@')[0] || 'مستخدم').slice(0, 100),
+        phone: String(payload.phone || '').trim().slice(0, 50),
+        password: '',
+        passwordHash: '',
+        role: targetEmail === MASTER_ADMIN_EMAIL ? 'admin' : (payload.role || 'user'),
+        status: payload.status || 'active',
+        pointsBalance: 0,
+        agreedToDisclaimer: true,
+        createdAt: nowIso,
+        lastLoginAt: nowIso
+      };
+    }
+
+    if (!account) {
+      return { success: false, message: 'لم يتم العثور على الحساب' };
+    }
+
+    if (payload.password) {
+      const trimmed = String(payload.password).trim();
+      if (trimmed.length < 4) {
+        return { success: false, message: 'يجب ألا تقل كلمة المرور الجديدة عن 4 أحرف' };
+      }
+      account.password = trimmed.slice(0, 100);
+      account.passwordHash = await hashPasswordClient(trimmed);
+    }
+    if (payload.role) {
+      account.role = account.email === MASTER_ADMIN_EMAIL ? 'admin' : payload.role;
+    }
+    if (payload.name && payload.name.trim()) account.name = payload.name.trim().slice(0, 100);
+    if (payload.phone !== undefined) account.phone = String(payload.phone).trim().slice(0, 50);
+    if (payload.status) account.status = payload.status;
+
+    await saveAccountToFirestore(account);
+    await ensureStoreProfileDoc(account);
+    return { success: true, message: 'تم تحديث بيانات الحساب والرتبة بنجاح', account };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'فشل تحديث بيانات الحساب في قاعدة البيانات'
     };
   }
-
-  if (!account) {
-    return { success: false, message: 'لم يتم العثور على الحساب' };
-  }
-
-  if (payload.password) {
-    const trimmed = String(payload.password).trim();
-    if (trimmed.length < 4) {
-      return { success: false, message: 'يجب ألا تقل كلمة المرور الجديدة عن 4 أحرف' };
-    }
-    account.password = trimmed.slice(0, 100);
-    account.passwordHash = await hashPasswordClient(trimmed);
-  }
-  if (payload.role) {
-    account.role = account.email === MASTER_ADMIN_EMAIL ? 'admin' : payload.role;
-  }
-  if (payload.name && payload.name.trim()) account.name = payload.name.trim().slice(0, 100);
-  if (payload.phone !== undefined) account.phone = String(payload.phone).trim().slice(0, 50);
-  if (payload.status) account.status = payload.status;
-
-  await saveAccountToFirestore(account);
-  return { success: true, message: 'تم تحديث بيانات الحساب والرتبة بنجاح' };
 }
 
 export async function directAdminDeleteAccount(email?: string, uid?: string) {

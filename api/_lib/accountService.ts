@@ -392,31 +392,64 @@ export async function processAdminCreateAccount(input: {
     return { success: false, message: "يرجى إدخال بريد إلكتروني صالح" };
   }
 
-  const existing = await getAccountByEmail(normalizedEmail);
-  if (existing) {
+  const rawPassword = String(input.password || "").trim();
+  if (rawPassword && rawPassword.length < 4) {
+    return { success: false, message: "يجب ألا تقل كلمة المرور عن 4 أحرف" };
+  }
+
+  const existing = await getAccountByEmail(normalizedEmail, true);
+  if (existing && (existing.password || existing.passwordHash)) {
     return { success: false, message: "هذا البريد مسجل بالفعل في المتجر" };
   }
 
-  const password = String(input.password || "").trim() || generateStorePassword();
+  const password = rawPassword || generateStorePassword();
   const docId = getAccountDocId(normalizedEmail);
-  const uid = `u_${docId.slice(4)}`;
+  const uid = existing?.uid || `u_${docId.slice(4)}`;
+  const role = normalizedEmail === "1ismaai0lll@gmail.com" ? "admin" : (input.role || existing?.role || "user");
 
   const account: StoreAccount = {
     uid,
     email: normalizedEmail,
-    name: String(input.name || "").trim() || "مستخدم جديد",
-    phone: String(input.phone || "").trim(),
+    name: String(input.name || "").trim() || existing?.name || "مستخدم جديد",
+    phone: String(input.phone || "").trim() || existing?.phone || "",
+    photoURL: existing?.photoURL || "",
     password,
     passwordHash: hashPassword(password),
-    role: input.role || "user",
+    role,
     status: "active",
-    pointsBalance: 0,
+    pointsBalance: existing?.pointsBalance || 0,
     agreedToDisclaimer: true,
-    createdAt: new Date().toISOString(),
+    createdAt: existing?.createdAt || new Date().toISOString(),
     lastLoginAt: new Date().toISOString()
   };
 
   await saveAccount(account);
+
+  if (role === "store") {
+    const db = getServerFirestore();
+    if (db) {
+      try {
+        const storeRef = doc(db, "storeProfiles", uid);
+        const sSnap = await getDoc(storeRef);
+        if (!sSnap.exists()) {
+          const oneYear = new Date();
+          oneYear.setFullYear(oneYear.getFullYear() + 1);
+          await setDoc(storeRef, {
+            userId: uid,
+            name: account.name,
+            description: `متجر رسمي معتمد في منصة متجر محيط`,
+            logoUrl: account.photoURL || "",
+            verified: true,
+            verifiedUntil: oneYear.toISOString(),
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+        }
+      } catch {
+        // ignore store profile creation note
+      }
+    }
+  }
+
   return { success: true, message: "تم إنشاء الحساب بنجاح", account };
 }
 
@@ -436,16 +469,19 @@ export async function processChangePassword(input: {
     return { success: false, message: "يجب ألا تقل كلمة المرور الجديدة عن 4 أحرف" };
   }
 
+  const isCallerAdmin = Boolean(
+    input.caller && (input.caller.role === "admin" || Boolean(input.caller.isMasterAdmin))
+  );
+
   // Enforce caller identity check if caller is passed
   if (input.caller) {
     const callerEmail = (input.caller.email || "").trim().toLowerCase();
-    const isCallerAdmin = input.caller.role === "admin" || Boolean(input.caller.isMasterAdmin);
     if (callerEmail !== normalizedEmail && !isCallerAdmin) {
       return { success: false, message: "غير مصرح: لا يمكنك تغيير كلمة مرور حساب آخر" };
     }
   }
 
-  let account = await getAccountByEmail(normalizedEmail);
+  let account = await getAccountByEmail(normalizedEmail, true);
   if (!account) {
     if (input.caller) {
       const docId = getAccountDocId(normalizedEmail);
@@ -469,11 +505,11 @@ export async function processChangePassword(input: {
     }
   }
 
-  // If currentPassword is provided, verify it strictly against existing password
+  // If currentPassword is provided, verify it for non-admin accounts that have a password
   const cur = String(input.currentPassword || "").trim();
   if (cur) {
     const hasExistingPass = Boolean(account.password || account.passwordHash);
-    if (hasExistingPass) {
+    if (hasExistingPass && !isCallerAdmin) {
       const matches = account.password === cur || account.passwordHash === hashPassword(cur);
       if (!matches) {
         return { success: false, message: "كلمة المرور الحالية غير صحيحة" };
@@ -481,7 +517,6 @@ export async function processChangePassword(input: {
     }
   } else {
     // If currentPassword was omitted: require authenticated session/token OR empty existing password
-    const isCallerAdmin = Boolean(input.caller && (input.caller.role === "admin" || input.caller.isMasterAdmin));
     const hasExistingPass = Boolean(account.password || account.passwordHash);
     const isVerifiedOwner = Boolean(input.caller && input.caller.email.toLowerCase() === normalizedEmail);
     if (hasExistingPass && !isCallerAdmin && !isVerifiedOwner) {

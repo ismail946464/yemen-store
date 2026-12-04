@@ -44,6 +44,7 @@ export function getGeminiClient(customApiKey?: string): GoogleGenAI | null {
 }
 
 export async function testGeminiConnection(customApiKey?: string): Promise<{ success: boolean; message: string; model?: string }> {
+  const hasCustomKey = Boolean(customApiKey && customApiKey.trim() !== '');
   const ai = getGeminiClient(customApiKey);
   if (!ai) {
     return {
@@ -52,22 +53,41 @@ export async function testGeminiConnection(customApiKey?: string): Promise<{ suc
     };
   }
 
-  try {
-    await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: 'مرحباً، أجب بكلمة واحدة: متصل'
-    });
-    return {
-      success: true,
-      message: 'تم الاتصال بنموذج Google Gemini بنجاح! الذكاء الاصطناعي جاهز للعمل.',
-      model: 'gemini-4-hydrogen'
-    };
-  } catch (err: any) {
-    return {
-      success: false,
-      message: `فشل الاتصال بـ Gemini: ${err?.message || 'تأكد من صحة المفتاح وتفعيل الحصة'}`
-    };
+  const candidateModels = hasCustomKey
+    ? ['gemini-2.5-flash', 'gemini-4-hydrogen']
+    : ['gemini-4-hydrogen', 'gemini-2.5-flash'];
+
+  let lastErr: any = null;
+  for (const model of candidateModels) {
+    try {
+      await ai.models.generateContent({
+        model,
+        contents: 'مرحباً، أجب بكلمة واحدة: متصل'
+      });
+      return {
+        success: true,
+        message: `تم الاتصال بنموذج Google Gemini (${model}) بنجاح! المستشار الذكي جاهز للعمل.`,
+        model
+      };
+    } catch (err: any) {
+      lastErr = err;
+    }
   }
+
+  const rawMsg = String(lastErr?.message || '');
+  let friendlyMsg = `فشل الاتصال بـ Gemini: ${rawMsg || 'تأكد من صحة المفتاح وتفعيل الحصة'}`;
+  if (/API_KEY_INVALID|API key not valid/i.test(rawMsg)) {
+    friendlyMsg = 'مفتاح Gemini API غير صالح. يرجى التأكد من نسخ المفتاح بالكامل من Google AI Studio.';
+  } else if (/quota|RESOURCE_EXHAUSTED|429/i.test(rawMsg)) {
+    friendlyMsg = 'تم تجاوز حد الاستخدام المجاني (Quota) لمفتاح Gemini حالياً. يرجى المحاولة لاحقاً أو استخدام مفتاح آخر.';
+  } else if (/PERMISSION_DENIED|403/i.test(rawMsg)) {
+    friendlyMsg = 'المفتاح مرفوض أو غير مصرح له بالوصول إلى Gemini API.';
+  }
+
+  return {
+    success: false,
+    message: friendlyMsg
+  };
 }
 
 /**
@@ -248,66 +268,81 @@ ${catalogSnippet || 'لا توجد منتجات حالياً'}
 `.trim();
 
     const contents = buildAlternatingContents(history, userMessage);
+    const hasCustomKey = Boolean(storeSettings?.geminiApiKey && String(storeSettings.geminiApiKey).trim() !== '');
+    const candidateModels = hasCustomKey
+      ? ['gemini-2.5-flash', 'gemini-4-hydrogen']
+      : ['gemini-4-hydrogen', 'gemini-2.5-flash'];
 
-    let timeoutTimer: NodeJS.Timeout | null = null;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutTimer = setTimeout(() => reject(new Error('Gemini request timeout')), 25000);
-    });
+    let response: any = null;
+    let lastModelErr: any = null;
 
-    const generatePromise = ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: contents as any,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            reply: {
-              type: Type.STRING,
-              description: 'نص الرد الدقيق والمخصص باللغة العربية بأسلوب راقٍ وواضح ومباشر'
-            },
-            matchedProductIds: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'مصفوفة معرفات المنتجات المطابقة من الكتالوج (حسب الـ ID)'
-            },
-            suggestedQuestions: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2-3 أسئلة متابعة ذكية ومرتبطة بالسياق الحالي'
-            },
-            wantsComparison: {
-              type: Type.BOOLEAN,
-              description: 'true فقط إذا طلب العميل مقارنة بين المنتجات'
-            },
-            includePromos: {
-              type: Type.BOOLEAN,
-              description: 'true إذا سأل العميل عن كوبونات أو أكواد خصم'
-            },
-            actions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  label: { type: Type.STRING },
-                  route: { type: Type.STRING }
-                },
-                required: ['label', 'route']
+    for (const model of candidateModels) {
+      let timeoutTimer: NodeJS.Timeout | null = null;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutTimer = setTimeout(() => reject(new Error('Gemini request timeout')), 25000);
+      });
+
+      const generatePromise = ai.models.generateContent({
+        model,
+        contents: contents as any,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: {
+                type: Type.STRING,
+                description: 'نص الرد الدقيق والمخصص باللغة العربية بأسلوب راقٍ وواضح ومباشر'
               },
-              description: 'روابط إجراءات سريعة مفيدة للمستخدم من المسارات المسموحة فقط'
-            }
-          },
-          required: ['reply']
+              matchedProductIds: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'مصفوفة معرفات المنتجات المطابقة من الكتالوج (حسب الـ ID)'
+              },
+              suggestedQuestions: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '2-3 أسئلة متابعة ذكية ومرتبطة بالسياق الحالي'
+              },
+              wantsComparison: {
+                type: Type.BOOLEAN,
+                description: 'true فقط إذا طلب العميل مقارنة بين المنتجات'
+              },
+              includePromos: {
+                type: Type.BOOLEAN,
+                description: 'true إذا سأل العميل عن كوبونات أو أكواد خصم'
+              },
+              actions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    label: { type: Type.STRING },
+                    route: { type: Type.STRING }
+                  },
+                  required: ['label', 'route']
+                },
+                description: 'روابط إجراءات سريعة مفيدة للمستخدم من المسارات المسموحة فقط'
+              }
+            },
+            required: ['reply']
+          }
         }
-      }
-    });
+      });
 
-    let response: any;
-    try {
-      response = await Promise.race([generatePromise, timeoutPromise]);
-    } finally {
-      if (timeoutTimer) clearTimeout(timeoutTimer);
+      try {
+        response = await Promise.race([generatePromise, timeoutPromise]);
+        if (response) break;
+      } catch (err) {
+        lastModelErr = err;
+      } finally {
+        if (timeoutTimer) clearTimeout(timeoutTimer);
+      }
+    }
+
+    if (!response) {
+      throw lastModelErr || new Error('Failed to generate content with Gemini');
     }
 
     const rawText = response.text || '';

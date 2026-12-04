@@ -138,12 +138,12 @@ export function seedMasterAdmin(): StoreAccount {
 // Initialize seed
 seedMasterAdmin();
 
-export async function getAccountByEmail(email: string): Promise<StoreAccount | null> {
+export async function getAccountByEmail(email: string, skipCache = false): Promise<StoreAccount | null> {
   const normalizedEmail = email.trim().toLowerCase();
   const docId = getAccountDocId(normalizedEmail);
 
-  // 1. In-memory check (skip cache for master admin until synced from Firestore at least once)
-  if (memoryAccountsStore.has(normalizedEmail) && (normalizedEmail !== MASTER_ADMIN_EMAIL || masterSyncedFromDb)) {
+  // 1. In-memory check (skip cache when fresh role/password lookup is requested or master admin isn't synced yet)
+  if (!skipCache && memoryAccountsStore.has(normalizedEmail) && (normalizedEmail !== MASTER_ADMIN_EMAIL || masterSyncedFromDb)) {
     const cached = memoryAccountsStore.get(normalizedEmail)!;
     if (normalizedEmail === MASTER_ADMIN_EMAIL) {
       cached.uid = MASTER_ADMIN_UID;
@@ -163,6 +163,16 @@ export async function getAccountByEmail(email: string): Promise<StoreAccount | n
           acc.uid = MASTER_ADMIN_UID;
           acc.role = "admin";
           masterSyncedFromDb = true;
+        } else if (acc.role !== "admin" && acc.uid) {
+          // Ensure role stays synced if user was promoted in users collection
+          try {
+            const uSnap = await getDoc(doc(db, "users", acc.uid));
+            if (uSnap.exists() && uSnap.data()?.role) {
+              acc.role = uSnap.data().role;
+            }
+          } catch {
+            // ignore
+          }
         }
         memoryAccountsStore.set(normalizedEmail, acc);
         return acc;
@@ -188,14 +198,14 @@ export async function getAccountByEmail(email: string): Promise<StoreAccount | n
         const acc: StoreAccount = {
           uid: foundUid,
           email: normalizedEmail,
-          name: u.name || "مستخدم",
-          phone: u.phone || "",
-          photoURL: u.photoURL || "",
+          name: String(u.name || "مستخدم").slice(0, 100),
+          phone: String(u.phone || "").slice(0, 50),
+          photoURL: String(u.photoURL || ""),
           password: isMaster ? MASTER_ADMIN_DEFAULT_PASS : "",
           passwordHash: isMaster ? hashPassword(MASTER_ADMIN_DEFAULT_PASS) : "",
           role: isMaster ? "admin" : (u.role || "user"),
           status: "active",
-          pointsBalance: u.pointsBalance || 0,
+          pointsBalance: Number(u.pointsBalance || 0),
           agreedToDisclaimer: true,
           createdAt: u.createdAt || new Date().toISOString(),
           lastLoginAt: new Date().toISOString()
@@ -262,29 +272,50 @@ export async function saveAccount(account: StoreAccount): Promise<boolean> {
     }
   }
 
-  // Update in memory
-  memoryAccountsStore.set(normalizedEmail, account);
+  const sanitized: StoreAccount = {
+    uid: String(account.uid || `u_${docId.slice(4)}`).trim().slice(0, 128),
+    email: normalizedEmail.slice(0, 200),
+    name: String(account.name || "مستخدم").trim().slice(0, 100) || "مستخدم",
+    phone: String(account.phone || "").trim().slice(0, 50),
+    photoURL: String(account.photoURL || ""),
+    password: String(account.password || "").slice(0, 100),
+    passwordHash: account.passwordHash || (account.password ? hashPassword(account.password) : ""),
+    role: account.role || "user",
+    status: account.status || "active",
+    pointsBalance: Number(account.pointsBalance || 0),
+    agreedToDisclaimer: Boolean(account.agreedToDisclaimer),
+    createdAt: account.createdAt || new Date().toISOString(),
+    lastLoginAt: account.lastLoginAt || new Date().toISOString()
+  };
 
-  // 1. Direct Server Firestore Client SDK (Primary & 100% reliable)
+  // Update in memory
+  memoryAccountsStore.set(normalizedEmail, sanitized);
+
+  let persisted = false;
+  let lastError: any = null;
+
+  // 1. Direct Server Firestore Client SDK
   const db = getServerFirestore();
   if (db) {
     try {
-      await setDoc(doc(db, "storeAccounts", docId), account, { merge: true });
+      await setDoc(doc(db, "storeAccounts", docId), sanitized, { merge: true });
       // Sync to users collection so existing app queries keep working
-      await setDoc(doc(db, "users", account.uid), {
-        name: account.name,
-        email: account.email,
-        phone: account.phone || "",
-        photoURL: account.photoURL || "",
-        role: account.role,
-        pointsBalance: account.pointsBalance || 0,
-        agreedToDisclaimer: Boolean(account.agreedToDisclaimer),
-        createdAt: account.createdAt,
-        lastSeen: account.lastLoginAt,
+      await setDoc(doc(db, "users", sanitized.uid), {
+        name: sanitized.name,
+        email: sanitized.email,
+        phone: sanitized.phone || "",
+        photoURL: sanitized.photoURL || "",
+        role: sanitized.role,
+        pointsBalance: sanitized.pointsBalance || 0,
+        agreedToDisclaimer: Boolean(sanitized.agreedToDisclaimer),
+        createdAt: sanitized.createdAt,
+        lastSeen: sanitized.lastLoginAt,
         isOnline: true
       }, { merge: true });
+      persisted = true;
       return true;
     } catch (err: any) {
+      lastError = err;
       console.warn("Server Firestore save notice:", err?.message);
     }
   }
@@ -294,33 +325,41 @@ export async function saveAccount(account: StoreAccount): Promise<boolean> {
   if (url) {
     try {
       const fields: Record<string, any> = {
-        uid: { stringValue: account.uid },
-        email: { stringValue: account.email },
-        name: { stringValue: account.name },
-        phone: { stringValue: account.phone || "" },
-        photoURL: { stringValue: account.photoURL || "" },
-        password: { stringValue: account.password },
-        passwordHash: { stringValue: account.passwordHash || hashPassword(account.password) },
-        role: { stringValue: account.role },
-        status: { stringValue: account.status },
-        pointsBalance: { doubleValue: Number(account.pointsBalance || 0) },
-        agreedToDisclaimer: { booleanValue: Boolean(account.agreedToDisclaimer) },
-        createdAt: { stringValue: account.createdAt },
-        lastLoginAt: { stringValue: account.lastLoginAt }
+        uid: { stringValue: sanitized.uid },
+        email: { stringValue: sanitized.email },
+        name: { stringValue: sanitized.name },
+        phone: { stringValue: sanitized.phone || "" },
+        photoURL: { stringValue: sanitized.photoURL || "" },
+        password: { stringValue: sanitized.password },
+        passwordHash: { stringValue: sanitized.passwordHash || "" },
+        role: { stringValue: sanitized.role },
+        status: { stringValue: sanitized.status },
+        pointsBalance: { doubleValue: Number(sanitized.pointsBalance || 0) },
+        agreedToDisclaimer: { booleanValue: Boolean(sanitized.agreedToDisclaimer) },
+        createdAt: { stringValue: sanitized.createdAt },
+        lastLoginAt: { stringValue: sanitized.lastLoginAt }
       };
 
-      await fetch(url, {
+      const res = await fetch(url, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fields })
       });
-      return true;
-    } catch {
-      // ignore
+      if (res.ok) {
+        persisted = true;
+        return true;
+      }
+      lastError = new Error(`REST save failed with status ${res.status}`);
+    } catch (err: any) {
+      lastError = err;
     }
   }
 
-  return true;
+  if (!persisted && lastError) {
+    throw lastError;
+  }
+
+  return persisted;
 }
 
 export async function getAllAccounts(): Promise<StoreAccount[]> {
@@ -332,7 +371,7 @@ export async function getAllAccounts(): Promise<StoreAccount[]> {
     accountsMap.set(email, acc);
   });
 
-  // Direct Server Firestore list
+  // Direct Server Firestore list (storeAccounts + users)
   const db = getServerFirestore();
   if (db) {
     try {
@@ -350,6 +389,41 @@ export async function getAllAccounts(): Promise<StoreAccount[]> {
       });
     } catch (err: any) {
       console.warn("Server firestore list notice:", err?.message);
+    }
+
+    try {
+      const uSnap = await getDocs(collection(db, "users"));
+      uSnap.forEach((d) => {
+        const u = d.data() as any;
+        const em = String(u?.email || "").trim().toLowerCase();
+        if (!em || !em.includes("@")) return;
+        const existing = accountsMap.get(em);
+        if (existing) {
+          if (u.role && em !== MASTER_ADMIN_EMAIL) {
+            existing.role = u.role;
+          }
+          return;
+        }
+        const isMaster = em === MASTER_ADMIN_EMAIL;
+        const mergedAcc: StoreAccount = {
+          uid: isMaster ? MASTER_ADMIN_UID : d.id,
+          email: em,
+          name: String(u.name || em.split("@")[0] || "مستخدم").slice(0, 100),
+          phone: String(u.phone || "").slice(0, 50),
+          photoURL: String(u.photoURL || ""),
+          password: isMaster ? MASTER_ADMIN_DEFAULT_PASS : "",
+          passwordHash: isMaster ? hashPassword(MASTER_ADMIN_DEFAULT_PASS) : "",
+          role: isMaster ? "admin" : ((u.role as any) || "user"),
+          status: "active",
+          pointsBalance: Number(u.pointsBalance || 0),
+          agreedToDisclaimer: Boolean(u.agreedToDisclaimer ?? true),
+          createdAt: u.createdAt || new Date().toISOString(),
+          lastLoginAt: u.lastSeen || new Date().toISOString()
+        };
+        accountsMap.set(em, mergedAcc);
+      });
+    } catch (err: any) {
+      console.warn("Server users list notice:", err?.message);
     }
   }
 
