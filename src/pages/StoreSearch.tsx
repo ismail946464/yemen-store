@@ -19,7 +19,7 @@ import {
 } from '../lib/storeCategories';
 import { safeSessionGet, safeSessionSet } from '../lib/deviceSafe';
 
-const STORE_CACHE_KEY = 'yemen_store_directory_v1';
+const STORE_CACHE_KEY = 'moheet_store_directory_v1';
 const CACHE_TTL_MS = 60000;
 const INITIAL_VISIBLE_STORES = 12;
 const STORES_BATCH_SIZE = 12;

@@ -21,7 +21,7 @@ import {
   Calendar, RotateCcw, ChevronRight, ChevronLeft, History, Tag,
   Building2, Wrench, Pill, Utensils, Car, Laptop, Shirt, Gavel, BellRing,
   Megaphone, Layout, Type, LayoutGrid, ChevronDown, Ticket, Handshake,
-  MessageCircle, Mail
+  MessageCircle, Mail, Smartphone, ArrowUpCircle, CheckCircle2, Sparkles
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { useNavigate, Link } from 'react-router-dom';
@@ -89,6 +89,12 @@ import {
   getContactDefaultLabel,
   sanitizeAdminContacts
 } from '../lib/contactUtils';
+import { normalizeGlobalSettingsBranding, DEFAULT_APP_ICON, DEFAULT_STORE_NAME } from '../lib/brandUtils';
+import {
+  CURRENT_APP_BUILT_VERSION,
+  cleanVersionString,
+  normalizeAppDownloadUrl
+} from '../lib/appVersion';
 
 const renderStoreCategoryIcon = (iconOrName?: string, className = 'w-4 h-4 shrink-0') => {
   const s = String(iconOrName || '').toLowerCase();
@@ -305,7 +311,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [showMobileAllSections, setShowMobileAllSections] = useState(false);
   const [profileSubTab, setProfileSubTab] = useState<'identity' | 'location' | 'style'>('identity');
-  const [settingsSubTab, setSettingsSubTab] = useState<'brand' | 'appearance' | 'banners' | 'contacts' | 'security'>('brand');
+  const [settingsSubTab, setSettingsSubTab] = useState<'brand' | 'appearance' | 'banners' | 'contacts' | 'app-update' | 'security'>('brand');
   const [categoriesSubTab, setCategoriesSubTab] = useState<'stores' | 'products'>('stores');
   const [walletsSubTab, setWalletsSubTab] = useState<'wallets' | 'coupons'>('wallets');
   const [ordersSubTab, setOrdersSubTab] = useState<'orders' | 'offers'>('orders');
@@ -510,7 +516,7 @@ export default function AdminDashboard() {
       if (storeProfile && currentTargetStoreId === storeId) {
         setStoreProfile({ ...storeProfile, storeCategoryIds: next });
       }
-      try { sessionStorage.removeItem('yemen_store_directory_v1'); } catch {}
+      try { sessionStorage.removeItem('moheet_store_directory_v1'); } catch {}
       toast.success('تم تحديث تصنيف المتجر بنجاح');
     } catch (err: any) {
       toast.error(err?.message || 'فشل تحديث تصنيف المتجر');
@@ -676,7 +682,7 @@ export default function AdminDashboard() {
 
         const unsubSettings = onSnapshot(doc(db, 'settings', 'global'), (snap) => {
           if (snap.exists()) {
-            const data = snap.data();
+            const data = normalizeGlobalSettingsBranding(snap.data());
             if (!data.storePublicUrl) {
               data.storePublicUrl = window.location.origin;
             }
@@ -1010,7 +1016,7 @@ export default function AdminDashboard() {
         await addDoc(collection(db, 'storeCategories'), { ...data, createdAt: nowIso });
         toast.success('تم إضافة تصنيف المتجر بنجاح');
       }
-      try { sessionStorage.removeItem('yemen_store_directory_v1'); } catch {}
+      try { sessionStorage.removeItem('moheet_store_directory_v1'); } catch {}
       setStoreCategoryForm(null);
     } catch (err: any) {
       console.error(err);
@@ -1034,7 +1040,7 @@ export default function AdminDashboard() {
           addedCount++;
         }
       }
-      try { sessionStorage.removeItem('yemen_store_directory_v1'); } catch {}
+      try { sessionStorage.removeItem('moheet_store_directory_v1'); } catch {}
       if (addedCount > 0) {
         toast.success(`تمت إضافة ${addedCount} تصنيفات متاجر جاهزة بنجاح`);
       } else {
@@ -1175,7 +1181,7 @@ export default function AdminDashboard() {
         updatedAt: new Date().toISOString()
       };
       await setDoc(doc(db, 'storeProfiles', currentTargetStoreId), payload, { merge: true });
-      try { sessionStorage.removeItem('yemen_store_directory_v1'); } catch {}
+      try { sessionStorage.removeItem('moheet_store_directory_v1'); } catch {}
       toast.success(
         currentTargetStoreId === user.uid
           ? 'تم تحديث الملف التجاري بنجاح'
@@ -1281,7 +1287,7 @@ export default function AdminDashboard() {
       await deleteDoc(doc(db, deleteConfirm.type, deleteConfirm.id));
       if (deleteConfirm.type === 'storeCategories') {
         const deletedCatId = deleteConfirm.id;
-        try { sessionStorage.removeItem('yemen_store_directory_v1'); } catch {}
+        try { sessionStorage.removeItem('moheet_store_directory_v1'); } catch {}
         // Clean up deleted category ID from store profiles referencing it
         allStoreProfiles.forEach((sp) => {
           if (Array.isArray(sp.storeCategoryIds) && sp.storeCategoryIds.includes(deletedCatId)) {
@@ -1615,16 +1621,12 @@ export default function AdminDashboard() {
       <div className="lg:hidden mb-4 bg-white dark:bg-[#131519] border border-[#E5E2DA] dark:border-[#232730] rounded-xl overflow-hidden">
         <div className="px-3.5 py-3 border-b border-[#E5E2DA] dark:border-[#232730] flex items-center justify-between gap-2 bg-[#FAF9F6] dark:bg-[#101216]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-8 h-8 rounded-lg ${settings?.storeLogo ? 'bg-white border border-[#E5E2DA]' : `${getThemeClasses('bg')} text-white`} flex items-center justify-center overflow-hidden shrink-0`}>
-              {settings?.storeLogo ? (
-                <img src={settings.storeLogo} alt="Logo" className="w-full h-full object-contain p-0.5" />
-              ) : (
-                <Shield className="w-4 h-4" />
-              )}
+            <div className="w-8 h-8 rounded-lg bg-white border border-[#E5E2DA] flex items-center justify-center overflow-hidden shrink-0">
+              <img src={settings?.siteIcon || settings?.storeLogo || DEFAULT_APP_ICON} alt={DEFAULT_STORE_NAME} className="w-full h-full object-contain p-0.5" />
             </div>
             <div className="min-w-0">
               <p className="text-[10px] text-[#5C5B57] dark:text-zinc-400 font-medium truncate">
-                لوحة التحكم · {settings?.storeName || 'إدارة النظام'}
+                لوحة التحكم · {settings?.storeName || DEFAULT_STORE_NAME}
               </p>
               <h2 className="font-display font-bold text-sm text-[#111214] dark:text-[#F4F4F2] truncate">
                 {activeNavItem.label}
@@ -1738,16 +1740,12 @@ export default function AdminDashboard() {
         {/* Desktop Grouped Sidebar */}
         <aside className="hidden lg:block sticky top-20 bg-white dark:bg-[#131519] border border-[#E5E2DA] dark:border-[#232730] rounded-xl overflow-hidden">
           <div className="p-4 border-b border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-lg ${settings?.storeLogo ? 'bg-white border border-[#E5E2DA]' : `${getThemeClasses('bg')} text-white`} flex items-center justify-center overflow-hidden shrink-0`}>
-              {settings?.storeLogo ? (
-                <img src={settings.storeLogo} alt="Logo" className="w-full h-full object-contain p-1" />
-              ) : (
-                <Shield className="w-5 h-5" />
-              )}
+            <div className="w-10 h-10 rounded-lg bg-white border border-[#E5E2DA] flex items-center justify-center overflow-hidden shrink-0">
+              <img src={settings?.siteIcon || settings?.storeLogo || DEFAULT_APP_ICON} alt={DEFAULT_STORE_NAME} className="w-full h-full object-contain p-0.5" />
             </div>
             <div className="min-w-0">
               <h2 className="font-display font-bold text-base text-[#111214] dark:text-[#F4F4F2] truncate">لوحة التحكم</h2>
-              <p className="text-[11px] font-medium text-[#5C5B57] dark:text-zinc-400 truncate">{settings?.storeName || 'إدارة النظام'}</p>
+              <p className="text-[11px] font-medium text-[#5C5B57] dark:text-zinc-400 truncate">{settings?.storeName || DEFAULT_STORE_NAME}</p>
             </div>
           </div>
 
@@ -4048,6 +4046,7 @@ export default function AdminDashboard() {
                       { id: 'appearance', label: 'المظهر والخطوط', icon: <Palette className="w-3.5 h-3.5" /> },
                       { id: 'banners', label: 'المساحة الإعلانية', icon: <ImageIcon className="w-3.5 h-3.5" /> },
                       { id: 'contacts', label: 'تواصل معنا', icon: <Phone className="w-3.5 h-3.5" /> },
+                      { id: 'app-update', label: 'تحديث التطبيق', icon: <Smartphone className="w-3.5 h-3.5" /> },
                       { id: 'security', label: 'الأمان والربط الذكي', icon: <KeyRound className="w-3.5 h-3.5" /> }
                     ].map(tab => (
                       <button
@@ -4769,20 +4768,32 @@ export default function AdminDashboard() {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                       <div className="lg:col-span-7 space-y-5">
                         <div className="bg-[#FAF9F6] dark:bg-[#101216] p-5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] space-y-5">
-                          <div className="flex items-center justify-between">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <label className="text-xs font-bold text-[#111214] dark:text-[#F4F4F2]">
                               صورة الشعار أو الأيقونة
                             </label>
-                            {(localSettings.storeLogo || localSettings.siteIcon) && (
+                            <div className="flex items-center gap-3">
                               <button
                                 type="button"
-                                onClick={() => setLocalSettings({ ...localSettings, storeLogo: '', siteIcon: '' })}
-                                className="text-xs text-rose-600 dark:text-rose-400 hover:underline font-bold flex items-center gap-1"
+                                onClick={() => {
+                                  setLocalSettings({ ...localSettings, storeLogo: DEFAULT_APP_ICON, siteIcon: DEFAULT_APP_ICON });
+                                  toast.success('تم تعيين شعار متجر محيط الرسمي', { id: 'default-logo-set' });
+                                }}
+                                className="text-xs text-emerald-700 dark:text-emerald-400 hover:underline font-bold"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span>إزالة الشعار</span>
+                                استخدام شعار محيط الرسمي
                               </button>
-                            )}
+                              {(localSettings.storeLogo || localSettings.siteIcon) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLocalSettings({ ...localSettings, storeLogo: '', siteIcon: '' })}
+                                  className="text-xs text-rose-600 dark:text-rose-400 hover:underline font-bold flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>إزالة الشعار</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex flex-col sm:flex-row items-center gap-4">
@@ -5049,6 +5060,252 @@ export default function AdminDashboard() {
                     </div>
                   </div>
                   )}
+
+                  {settingsSubTab === 'app-update' && (() => {
+                    const cleanLatest = cleanVersionString(localSettings.appLatestVersion);
+                    const normalizedUrl = normalizeAppDownloadUrl(localSettings.appDownloadUrl);
+                    const isLiveEnabled = Boolean(localSettings.appUpdateEnabled);
+
+                    const handlePublishAppUpdate = async () => {
+                      const targetVer = cleanVersionString(localSettings.appLatestVersion);
+                      if (!targetVer) {
+                        toast.error('يرجى كتابة رقم الإصدار الجديد أولاً (مثال: 1.0.2)');
+                        return;
+                      }
+                      const cleanUrl = normalizeAppDownloadUrl(localSettings.appDownloadUrl);
+                      const nowIso = new Date().toISOString();
+                      const nextUpdateId = `upd_${Date.now()}`;
+                      const updatePayload = {
+                        appUpdateEnabled: true,
+                        appLatestVersion: targetVer,
+                        appDownloadUrl: cleanUrl,
+                        appReleaseNotes: String(localSettings.appReleaseNotes || '').trim(),
+                        appForceUpdate: Boolean(localSettings.appForceUpdate),
+                        appUpdateId: nextUpdateId,
+                        appUpdatePublishedAt: nowIso
+                      };
+
+                      setIsSaving(true);
+                      try {
+                        await setDoc(doc(db, 'settings', 'global'), updatePayload, { merge: true });
+                        setLocalSettings((prev: any) => ({ ...prev, ...updatePayload }));
+                        toast.success(`تم نشر التحديث v${targetVer} وإرسال التنبيه لجميع المستخدمين الآن`);
+                      } catch {
+                        toast.error('تعذر نشر التحديث، يرجى المحاولة مرة أخرى');
+                      } finally {
+                        setIsSaving(false);
+                      }
+                    };
+
+                    const handlePauseAppUpdate = async () => {
+                      setIsSaving(true);
+                      try {
+                        await setDoc(doc(db, 'settings', 'global'), { appUpdateEnabled: false }, { merge: true });
+                        setLocalSettings((prev: any) => ({ ...prev, appUpdateEnabled: false }));
+                        toast.success('تم إيقاف تنبيه التحديث مؤقتاً');
+                      } catch {
+                        toast.error('فشل تحديث الحالة');
+                      } finally {
+                        setIsSaving(false);
+                      }
+                    };
+
+                    return (
+                      <div className="space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216]">
+                          <div className="flex items-start gap-3">
+                            <div className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${getThemeClasses('bg')}`}>
+                              <ArrowUpCircle className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <h4 className="font-display text-base sm:text-lg font-bold text-[#111214] dark:text-[#F4F4F2]">
+                                إدارة تحديث التطبيق وتنبيهات الإصدارات
+                              </h4>
+                              <p className="text-xs text-[#5C5B57] dark:text-zinc-400 mt-0.5 leading-relaxed">
+                                عند نشر تحديث جديد ووضع رابط التطبيق هنا، يظهر فوراً تنبيه التحديث ورابط التحميل لجميع الزبائن والمتاجر والمناديب، وتظهر حالته في صفحة «إعدادات حسابي».
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`px-3 py-1 rounded-md border text-xs font-bold whitespace-nowrap ${
+                                isLiveEnabled && cleanLatest
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                                  : 'bg-white text-[#5C5B57] border-[#E5E2DA] dark:bg-[#131519] dark:text-zinc-400 dark:border-[#232730]'
+                              }`}
+                            >
+                              {isLiveEnabled && cleanLatest ? `التنبيه مفعّل (v${cleanLatest})` : 'التنبيه متوقف'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                          <div className="lg:col-span-7 space-y-4 p-5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519]">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-xs font-bold mb-1.5 text-[#111214] dark:text-zinc-300">
+                                  رقم الإصدار الجديد (مثال: 1.0.2)
+                                </label>
+                                <input
+                                  type="text"
+                                  dir="ltr"
+                                  value={localSettings.appLatestVersion || ''}
+                                  onChange={(e) => setLocalSettings({ ...localSettings, appLatestVersion: e.target.value })}
+                                  placeholder="1.0.2"
+                                  className="w-full min-h-[44px] border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#1C1F26] text-[#111214] dark:text-[#F4F4F2] rounded-lg px-3.5 py-2.5 text-sm font-mono font-bold text-left outline-none focus:border-[#111214] dark:focus:border-zinc-400 tabular-nums"
+                                />
+                                <p className="text-[11px] text-[#5C5B57] dark:text-zinc-400 mt-1">
+                                  الإصدار الافتراضي الأساسي للمنصة: <span dir="ltr" className="font-mono font-bold">v{CURRENT_APP_BUILT_VERSION}</span>
+                                </p>
+                              </div>
+
+                              <div className="flex flex-col justify-end gap-2">
+                                <label className="flex items-center justify-between gap-3 p-3 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] cursor-pointer min-h-[44px]">
+                                  <span className="text-xs font-bold text-[#111214] dark:text-[#F4F4F2]">
+                                    تفعيل تنبيه التحديث للجميع
+                                  </span>
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(localSettings.appUpdateEnabled)}
+                                    onChange={(e) => setLocalSettings({ ...localSettings, appUpdateEnabled: e.target.checked })}
+                                    className="w-5 h-5 rounded text-emerald-600 cursor-pointer"
+                                  />
+                                </label>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-bold mb-1.5 text-[#111214] dark:text-zinc-300">
+                                رابط تحميل التطبيق (APK أو رابط المتجر المباشر)
+                              </label>
+                              <input
+                                type="url"
+                                dir="ltr"
+                                value={localSettings.appDownloadUrl || ''}
+                                onChange={(e) => setLocalSettings({ ...localSettings, appDownloadUrl: e.target.value })}
+                                placeholder="https://example.com/moheet-store-v1.0.2.apk"
+                                className="w-full min-h-[44px] border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#1C1F26] text-[#111214] dark:text-[#F4F4F2] rounded-lg px-3.5 py-2.5 text-xs font-mono text-left outline-none focus:border-[#111214] dark:focus:border-zinc-400"
+                              />
+                              <p className="text-[11px] text-[#5C5B57] dark:text-zinc-400 mt-1 leading-relaxed">
+                                ضع هنا رابط ملف التطبيق (APK على GitHub Releases أو Google Drive أو رابط مباشر). إذا تُرك فارغاً سيتم تحديث التطبيق تلقائياً عبر إعادة تحميل الكاش.
+                              </p>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-bold mb-1.5 text-[#111214] dark:text-zinc-300">
+                                ملاحظات وما الجديد في التحديث (تظهر للمستخدمين)
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={localSettings.appReleaseNotes || ''}
+                                onChange={(e) => setLocalSettings({ ...localSettings, appReleaseNotes: e.target.value })}
+                                placeholder="مثال: تحسين سرعة التصفح، إضافة قسم المستعمل، وإصلاحات عامة في الأداء..."
+                                className="w-full border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#1C1F26] text-[#111214] dark:text-[#F4F4F2] rounded-lg px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#111214] dark:focus:border-zinc-400"
+                              />
+                            </div>
+
+                            <label className="flex items-center justify-between gap-3 p-3.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] cursor-pointer">
+                              <div>
+                                <span className="block text-xs font-bold text-[#111214] dark:text-[#F4F4F2]">
+                                  تحديث إلزامي (منع إخفاء النافذة حتى التحديث)
+                                </span>
+                                <span className="block text-[11px] text-[#5C5B57] dark:text-zinc-400 mt-0.5">
+                                  عند التفعيل تبقى نافذة التنبيه ظاهرة للعملاء حتى تحميل التحديث أو تأكيده
+                                </span>
+                              </div>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(localSettings.appForceUpdate)}
+                                onChange={(e) => setLocalSettings({ ...localSettings, appForceUpdate: e.target.checked })}
+                                className="w-5 h-5 rounded text-emerald-600 cursor-pointer shrink-0"
+                              />
+                            </label>
+
+                            <div className="flex flex-wrap items-center gap-3 pt-2">
+                              <button
+                                type="button"
+                                onClick={handlePublishAppUpdate}
+                                disabled={isSaving}
+                                className={`min-h-[44px] px-5 py-2.5 rounded-lg ${getThemeClasses('bg')} ${getThemeClasses('hover')} text-white text-xs sm:text-sm font-extrabold transition inline-flex items-center gap-2 disabled:opacity-50`}
+                              >
+                                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                                <span>نشر التحديث وإرسال التنبيه للجميع الآن</span>
+                              </button>
+
+                              {isLiveEnabled && (
+                                <button
+                                  type="button"
+                                  onClick={handlePauseAppUpdate}
+                                  disabled={isSaving}
+                                  className="min-h-[44px] px-4 py-2.5 rounded-lg border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold transition disabled:opacity-50"
+                                >
+                                  إيقاف تنبيه التحديث
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Live Preview Card */}
+                          <div className="lg:col-span-5 space-y-4 p-5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216]">
+                            <div className="flex items-center justify-between pb-3 border-b border-[#E5E2DA] dark:border-[#232730]">
+                              <span className="text-xs font-bold text-[#111214] dark:text-[#F4F4F2] flex items-center gap-2">
+                                <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                <span>معاينة تنبيه التحديث للعملاء</span>
+                              </span>
+                              {localSettings.appUpdatePublishedAt && (
+                                <span className="text-[11px] font-medium text-[#5C5B57] dark:text-zinc-400">
+                                  {formatArabicDateTime(localSettings.appUpdatePublishedAt)}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="rounded-lg border border-emerald-800/40 bg-emerald-950 text-white p-4 space-y-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <ArrowUpCircle className="w-4 h-4 text-emerald-300 shrink-0" />
+                                  <span className="text-xs font-bold truncate">
+                                    تحديث جديد متوفر ({cleanLatest ? `v${cleanLatest}` : 'v1.0.x'})
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-mono text-emerald-200 shrink-0" dir="ltr">
+                                  v{CURRENT_APP_BUILT_VERSION} → v{cleanLatest || '1.0.x'}
+                                </span>
+                              </div>
+
+                              <p className="text-xs text-emerald-100/85 leading-relaxed whitespace-pre-line">
+                                {localSettings.appReleaseNotes?.trim() || 'ستظهر هنا ملاحظات التحديث التي تكتبها للعملاء.'}
+                              </p>
+
+                              {normalizedUrl ? (
+                                <a
+                                  href={normalizedUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="min-h-[38px] px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#0B1712] text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>اختبار رابط التحميل</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-200/80">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>لم يتم وضع رابط تحميل خارجي بعد (سيستخدم تحديث الكاش المباشر)</span>
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="p-3.5 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] text-xs text-[#5C5B57] dark:text-zinc-400 space-y-1.5 leading-relaxed">
+                              <p className="font-bold text-[#111214] dark:text-[#F4F4F2]">كيف يظهر للزبون؟</p>
+                              <p>• يظهر شريط تنبيه أعلى المتجر + نافذة التحديث فور نشرك من هنا.</p>
+                              <p>• يرى الزبون في «إعدادات حسابي» هل هو على آخر تحديث أم بحاجة لتحديث مع زر التحميل.</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

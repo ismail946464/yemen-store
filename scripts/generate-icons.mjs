@@ -173,9 +173,17 @@ function drawIcon(size, maskable = false) {
 }
 
 const outDir = path.join(process.cwd(), 'public');
-fs.mkdirSync(outDir, { recursive: true });
-fs.writeFileSync(path.join(outDir, 'pwa-192x192.png'), drawIcon(192, false));
-fs.writeFileSync(path.join(outDir, 'pwa-512x512.png'), drawIcon(512, false));
-fs.writeFileSync(path.join(outDir, 'pwa-maskable-512x512.png'), drawIcon(512, true));
-fs.writeFileSync(path.join(outDir, 'apple-touch-icon.png'), drawIcon(180, false));
-console.log('Generated PWA PNG icons in public/.');
+const brandMasterPath = path.join(outDir, 'assets', 'aistudio', '______784f1814.jpeg');
+const requiredIcons = ['pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png'];
+const hasBrandIcons = fs.existsSync(brandMasterPath) && requiredIcons.every((f) => fs.existsSync(path.join(outDir, f)));
+
+if (hasBrandIcons) {
+  console.log('Moheet Store brand PNG icons already present in public/. Preserving custom app icon assets.');
+} else {
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'pwa-192x192.png'), drawIcon(192, false));
+  fs.writeFileSync(path.join(outDir, 'pwa-512x512.png'), drawIcon(512, false));
+  fs.writeFileSync(path.join(outDir, 'pwa-maskable-512x512.png'), drawIcon(512, true));
+  fs.writeFileSync(path.join(outDir, 'apple-touch-icon.png'), drawIcon(180, false));
+  console.log('Generated fallback PWA PNG icons in public/.');
+}

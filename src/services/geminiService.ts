@@ -16,7 +16,7 @@ export type {
 };
 
 /**
- * Frontend client service for Yemen Store AI Assistant (Gemini)
+ * Frontend client service for Moheet Store AI Assistant (Gemini)
  * Communicates with server-side proxy route /api/ai/assistant
  */
 

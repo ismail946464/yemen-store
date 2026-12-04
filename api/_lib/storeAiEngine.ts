@@ -1,5 +1,5 @@
 /**
- * Standalone Store AI Engine for Yemen Store Platform (Server-side)
+ * Standalone Store AI Engine for Moheet Store Platform (Server-side)
  * Mirrored intelligence engine supporting 30+ intents, Arabic synonym matching,
  * numeric budget extraction, conversational follow-up awareness, and rich payloads.
  */

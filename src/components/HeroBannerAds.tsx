@@ -97,19 +97,19 @@ export default function HeroBannerAds({
           dir="rtl"
           className={`w-full rounded-xl overflow-hidden border border-[#E5E2DA] dark:border-[#232730] bg-white dark:bg-[#131519] relative ${className}`}
         >
-          {/* Subtle Yemeni Architectural Geometric Lattice Motif */}
+          {/* Subtle Architectural Geometric Lattice Motif */}
           <svg
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-0 h-full w-1/2 max-w-[420px] text-[#111214]/[0.035] dark:text-white/[0.04]"
             viewBox="0 0 400 300"
             fill="none"
           >
-            <pattern id="yemen-lattice" width="48" height="48" patternUnits="userSpaceOnUse">
+            <pattern id="moheet-lattice" width="48" height="48" patternUnits="userSpaceOnUse">
               <path d="M24 0L48 24L24 48L0 24Z" stroke="currentColor" strokeWidth="1" />
               <circle cx="24" cy="24" r="6" stroke="currentColor" strokeWidth="1" />
               <path d="M0 0L48 48M48 0L0 48" stroke="currentColor" strokeWidth="0.6" />
             </pattern>
-            <rect width="400" height="300" fill="url(#yemen-lattice)" />
+            <rect width="400" height="300" fill="url(#moheet-lattice)" />
           </svg>
 
           <div className="relative z-10 p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">

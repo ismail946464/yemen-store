@@ -19,6 +19,7 @@ import {
   formatArabicDate
 } from './lib/deviceSafe';
 import { ThemeColor, VALID_THEME_IDS } from './lib/storeStyles';
+import { normalizeGlobalSettingsBranding } from './lib/brandUtils';
 export type { ThemeColor };
 
 export interface AppUser {
@@ -108,13 +109,13 @@ const AppContext = createContext<AppContextType | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | AppUser | null>(() => {
     try {
-      const saved = safeLocalGet('yemen_store_session');
+      const saved = safeLocalGet('moheet_store_session');
       if (!saved) return null;
       const parsed = JSON.parse(saved);
       if (parsed && (parsed.email?.toLowerCase() === '1ismaai0lll@gmail.com' || parsed.uid === 'u_32cd7332ee7ec2e0c1121512')) {
         parsed.uid = 'MQAwCYqFztd2PZbV1fRMxKRqoYX2';
         parsed.role = 'admin';
-        safeLocalSet('yemen_store_session', JSON.stringify(parsed));
+        safeLocalSet('moheet_store_session', JSON.stringify(parsed));
       }
       return parsed;
     } catch {
@@ -142,7 +143,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
-      const savedCart = safeLocalGet('yemen_store_cart_v1');
+      const savedCart = safeLocalGet('moheet_store_cart_v1');
       if (savedCart) {
         const parsed = JSON.parse(savedCart);
         return Array.isArray(parsed) ? parsed : [];
@@ -159,18 +160,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       didMountCartRef.current = true;
       return;
     }
-    safeLocalSet('yemen_store_cart_v1', JSON.stringify(cart));
+    safeLocalSet('moheet_store_cart_v1', JSON.stringify(cart));
   }, [cart]);
 
   const [settings, setSettings] = useState<any | null>(() => {
     try {
-      const cached = safeLocalGet('yemen_store_settings_cache_v1');
+      const cached = safeLocalGet('moheet_store_settings_cache_v1');
       if (!cached) return null;
       const parsed = JSON.parse(cached);
-      if (parsed && (!parsed.storeName || String(parsed.storeName).trim() === 'يمن ستور')) {
-        parsed.storeName = 'متجر محيط';
-      }
-      return parsed;
+      return normalizeGlobalSettingsBranding(parsed);
     } catch {
       return null;
     }
@@ -206,7 +204,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   });
   const prevUnreadCount = useRef(0);
-  const [settingsLoading, setSettingsLoading] = useState(() => !safeLocalGet('yemen_store_settings_cache_v1'));
+  const [settingsLoading, setSettingsLoading] = useState(() => !safeLocalGet('moheet_store_settings_cache_v1'));
   const [globalStats, setGlobalStats] = useState<{
     totalVisitors: number;
     totalRegistered: number;
@@ -278,7 +276,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Favorites (Wishlist) & Recently Viewed Products
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
     try {
-      const saved = safeLocalGet('yemen_store_favorites_v1');
+      const saved = safeLocalGet('moheet_store_favorites_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
         return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string').slice(0, 200) : [];
@@ -301,7 +299,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       favoriteIdsRef.current = merged;
       setFavoriteIds(merged);
-      safeLocalSet('yemen_store_favorites_v1', JSON.stringify(merged));
+      safeLocalSet('moheet_store_favorites_v1', JSON.stringify(merged));
     }
   }, [userData?.favorites]);
 
@@ -314,7 +312,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       : [productId, ...prev].slice(0, 200);
     favoriteIdsRef.current = next;
     setFavoriteIds(next);
-    safeLocalSet('yemen_store_favorites_v1', JSON.stringify(next));
+    safeLocalSet('moheet_store_favorites_v1', JSON.stringify(next));
     if (user) {
       const targetUid = (user.email?.toLowerCase() === '1ismaai0lll@gmail.com' || user.uid === 'u_32cd7332ee7ec2e0c1121512')
         ? 'MQAwCYqFztd2PZbV1fRMxKRqoYX2'
@@ -328,7 +326,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => {
     try {
-      const saved = safeLocalGet('yemen_store_recently_viewed_v1');
+      const saved = safeLocalGet('moheet_store_recently_viewed_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
         return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string').slice(0, 12) : [];
@@ -346,13 +344,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const next = [productId, ...recentlyViewedIdsRef.current.filter((id) => id !== productId)].slice(0, 12);
     recentlyViewedIdsRef.current = next;
     setRecentlyViewedIds(next);
-    safeLocalSet('yemen_store_recently_viewed_v1', JSON.stringify(next));
+    safeLocalSet('moheet_store_recently_viewed_v1', JSON.stringify(next));
   }, []);
 
   const [followedStoreIds, setFollowedStoreIds] = useState<string[]>(() => {
     try {
-      safeLocalRemove('yemen_store_compare_v1');
-      const saved = safeLocalGet('yemen_store_followed_stores_v1');
+      const saved = safeLocalGet('moheet_store_followed_stores_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
         return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string').slice(0, 200) : [];
@@ -375,7 +372,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       followedStoreIdsRef.current = merged;
       setFollowedStoreIds(merged);
-      safeLocalSet('yemen_store_followed_stores_v1', JSON.stringify(merged));
+      safeLocalSet('moheet_store_followed_stores_v1', JSON.stringify(merged));
     }
   }, [userData?.followedStores]);
 
@@ -388,7 +385,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       : [storeId, ...prev].slice(0, 200);
     followedStoreIdsRef.current = next;
     setFollowedStoreIds(next);
-    safeLocalSet('yemen_store_followed_stores_v1', JSON.stringify(next));
+    safeLocalSet('moheet_store_followed_stores_v1', JSON.stringify(next));
     if (user) {
       const targetUid = (user.email?.toLowerCase() === '1ismaai0lll@gmail.com' || user.uid === 'u_32cd7332ee7ec2e0c1121512')
         ? 'MQAwCYqFztd2PZbV1fRMxKRqoYX2'
@@ -818,16 +815,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const unsubSettings = onSnapshot(doc(db, 'settings', 'global'), (snap) => {
       if (snap.exists()) {
         const rawData = (snap.data() || {}) as Record<string, any>;
-        const normalizedStoreName =
-          !rawData?.storeName || String(rawData.storeName).trim() === 'يمن ستور'
-            ? 'متجر محيط'
-            : rawData.storeName;
-        const data: Record<string, any> = { ...rawData, storeName: normalizedStoreName };
+        const data = normalizeGlobalSettingsBranding(rawData);
         setSettings(data);
         try {
           const lightCache = {
-            storeName: normalizedStoreName,
-            shortName: data.shortName && String(data.shortName).trim() !== 'يمن ستور' ? data.shortName : 'متجر محيط',
+            storeName: data.storeName,
+            shortName: data.shortName,
             storeDescription: data.storeDescription,
             storeLogo: data.storeLogo && String(data.storeLogo).length < 180000 ? data.storeLogo : undefined,
             siteIcon: data.siteIcon && String(data.siteIcon).length < 180000 ? data.siteIcon : undefined,
@@ -841,9 +834,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
             showHeroBanner: data.showHeroBanner,
             storePublicUrl: data.storePublicUrl,
             bannerMessage: data.bannerMessage,
-            adminContacts: Array.isArray(data.adminContacts) ? data.adminContacts : undefined
+            adminContacts: Array.isArray(data.adminContacts) ? data.adminContacts : undefined,
+            appUpdateEnabled: Boolean(data.appUpdateEnabled),
+            appLatestVersion: data.appLatestVersion || '',
+            appDownloadUrl: data.appDownloadUrl || '',
+            appReleaseNotes: data.appReleaseNotes || '',
+            appForceUpdate: Boolean(data.appForceUpdate),
+            appUpdateId: data.appUpdateId || '',
+            appUpdatePublishedAt: data.appUpdatePublishedAt || ''
           };
-          safeLocalSet('yemen_store_settings_cache_v1', JSON.stringify(lightCache));
+          safeLocalSet('moheet_store_settings_cache_v1', JSON.stringify(lightCache));
         } catch {}
       }
       setSettingsLoading(false);
@@ -864,14 +864,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         setUser(authUser);
       } else {
-        const saved = safeLocalGet('yemen_store_session');
+        const saved = safeLocalGet('moheet_store_session');
         if (saved) {
           try {
             const parsed = JSON.parse(saved);
             if (parsed && (parsed.email?.toLowerCase() === '1ismaai0lll@gmail.com' || parsed.uid === 'u_32cd7332ee7ec2e0c1121512')) {
               parsed.uid = 'MQAwCYqFztd2PZbV1fRMxKRqoYX2';
               parsed.role = 'admin';
-              safeLocalSet('yemen_store_session', JSON.stringify(parsed));
+              safeLocalSet('moheet_store_session', JSON.stringify(parsed));
             }
             setUser(parsed);
           } catch {
@@ -1015,8 +1015,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user) return;
-    if (safeLocalGet('yemen_store_session')) {
-      safeLocalSet('yemen_store_session', JSON.stringify(user));
+    if (safeLocalGet('moheet_store_session')) {
+      safeLocalSet('moheet_store_session', JSON.stringify(user));
     }
   }, [user]);
 
@@ -1041,7 +1041,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const res = await signInWithPopup(auth, provider);
       if (res.user) {
-        safeLocalRemove('yemen_store_session');
+        safeLocalRemove('moheet_store_session');
       }
     } catch (error: any) {
       if (error.code === 'auth/popup-closed-by-user') {
@@ -1074,7 +1074,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return false;
       }
       if (data.sessionToken) {
-        safeLocalSet('yemen_store_session_token', data.sessionToken);
+        safeLocalSet('moheet_store_session_token', data.sessionToken);
       }
       const isMaster = data.user.email?.toLowerCase() === '1ismaai0lll@gmail.com';
       const sessionUser: AppUser = {
@@ -1084,7 +1084,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         photoURL: data.user.photoURL || '',
         role: isMaster ? 'admin' : data.user.role
       };
-      safeLocalSet('yemen_store_session', JSON.stringify(sessionUser));
+      safeLocalSet('moheet_store_session', JSON.stringify(sessionUser));
       setUser(sessionUser);
       setUserData(data.user);
       return true;
@@ -1107,7 +1107,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return false;
       }
       if (data.sessionToken) {
-        safeLocalSet('yemen_store_session_token', data.sessionToken);
+        safeLocalSet('moheet_store_session_token', data.sessionToken);
       }
       const isMaster = data.user.email?.toLowerCase() === '1ismaai0lll@gmail.com';
       const sessionUser: AppUser = {
@@ -1117,7 +1117,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         photoURL: data.user.photoURL || '',
         role: isMaster ? 'admin' : data.user.role
       };
-      safeLocalSet('yemen_store_session', JSON.stringify(sessionUser));
+      safeLocalSet('moheet_store_session', JSON.stringify(sessionUser));
       setUser(sessionUser);
       setUserData(data.user);
       toast.success(data.message || 'تم تسجيل الدخول بنجاح');
@@ -1147,7 +1147,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { success: false, message: data.message || 'فشل إنشاء الحساب' };
       }
       if (data.sessionToken) {
-        safeLocalSet('yemen_store_session_token', data.sessionToken);
+        safeLocalSet('moheet_store_session_token', data.sessionToken);
       }
       if (data.user) {
         const isMaster = data.user.email?.toLowerCase() === '1ismaai0lll@gmail.com';
@@ -1158,7 +1158,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           photoURL: data.user.photoURL || '',
           role: isMaster ? 'admin' : data.user.role
         };
-        safeLocalSet('yemen_store_session', JSON.stringify(sessionUser));
+        safeLocalSet('moheet_store_session', JSON.stringify(sessionUser));
         setUser(sessionUser);
         setUserData(data.user);
       }
@@ -1199,7 +1199,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           displayName: data.user.displayName || data.user.name || user.displayName,
           photoURL: data.user.photoURL || user.photoURL
         };
-        safeLocalSet('yemen_store_session', JSON.stringify(updatedSession));
+        safeLocalSet('moheet_store_session', JSON.stringify(updatedSession));
         return true;
       }
       return false;
@@ -1215,7 +1215,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (idToken) return { Authorization: `Bearer ${idToken}` };
       } catch {}
     }
-    const sessionToken = safeLocalGet('yemen_store_session_token');
+    const sessionToken = safeLocalGet('moheet_store_session_token');
     if (sessionToken) {
       return { Authorization: `Bearer ${sessionToken}` };
     }
@@ -1258,8 +1258,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
-    safeLocalRemove('yemen_store_session');
-    safeLocalRemove('yemen_store_session_token');
+    safeLocalRemove('moheet_store_session');
+    safeLocalRemove('moheet_store_session_token');
     setUser(null);
     setUserData(null);
     try {

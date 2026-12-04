@@ -257,7 +257,7 @@ export default function AiConciergeDrawer() {
   const handleCopyCoupon = async (code: string) => {
     const ok = await safeCopyText(code);
     try {
-      sessionStorage.setItem('yemen_pending_coupon', code);
+      sessionStorage.setItem('moheet_pending_coupon', code);
     } catch {}
     if (ok) {
       setCopiedCode(code);

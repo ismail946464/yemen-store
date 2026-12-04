@@ -320,7 +320,14 @@
         "seoKeywords": { "type": "string" },
         "cleanupMonths": { "type": "number" },
         "autoCleanupEnabled": { "type": "boolean" },
-        "discoveryConfig": { "type": ["object", "null"] }
+        "discoveryConfig": { "type": ["object", "null"] },
+        "appUpdateEnabled": { "type": "boolean" },
+        "appLatestVersion": { "type": "string", "maxLength": 50 },
+        "appDownloadUrl": { "type": "string", "maxLength": 2000 },
+        "appReleaseNotes": { "type": "string", "maxLength": 2000 },
+        "appForceUpdate": { "type": "boolean" },
+        "appUpdateId": { "type": "string", "maxLength": 100 },
+        "appUpdatePublishedAt": { "type": "string", "maxLength": 100 }
       }
     },
     "Deployment": {

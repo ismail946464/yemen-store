@@ -1,4 +1,4 @@
-const CACHE_NAME = 'yemen-store-v3';
+const CACHE_NAME = 'moheet-store-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

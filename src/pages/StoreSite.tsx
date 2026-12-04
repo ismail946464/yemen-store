@@ -12,6 +12,7 @@ import { isProductOfferActive, getProductOfferBadgeText } from '../lib/offerUtil
 import { getAvailableProductVariants, buildBaseProductForCart } from '../lib/variantUtils';
 import { getStockLimit, isItemOutOfStock, calculateSafeDeposit } from '../lib/stockUtils';
 import { safeCopyText } from '../lib/deviceSafe';
+import { DEFAULT_APP_ICON, DEFAULT_STORE_NAME } from '../lib/brandUtils';
 
 const PreOrderModal = lazy(() => import('../components/PreOrderModal'));
 const ProductVariantsModal = lazy(() => import('../components/ProductVariantsModal'));
@@ -150,19 +151,13 @@ export default function StoreSite() {
       <header className="bg-white/95 dark:bg-[#0A0B0D]/95 backdrop-blur-md border-b border-[#E5E2DA] dark:border-[#232730] sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 min-w-0">
-            {settings?.storeLogo ? (
-              <img
-                src={settings.storeLogo}
-                alt={settings.storeName || 'Logo'}
-                className="h-9 w-auto object-contain rounded-lg bg-white dark:bg-[#131519] p-1 border border-[#E5E2DA] dark:border-[#232730]"
-              />
-            ) : (
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${getThemeClasses('bg')}`}>
-                <ShoppingBag className="w-4.5 h-4.5" />
-              </div>
-            )}
+            <img
+              src={settings?.siteIcon || settings?.storeLogo || DEFAULT_APP_ICON}
+              alt={settings?.storeName || DEFAULT_STORE_NAME}
+              className="h-9 w-9 object-contain rounded-lg bg-white dark:bg-[#131519] p-0.5 border border-[#E5E2DA] dark:border-[#232730]"
+            />
             <span className="font-display font-extrabold text-base sm:text-lg truncate">
-              {settings?.storeName || 'المتجر'}
+              {settings?.storeName || DEFAULT_STORE_NAME}
             </span>
           </Link>
 

@@ -3,6 +3,7 @@ import { Mail, Lock, User, Phone, Eye, EyeOff, ArrowRight, Camera, Check, FileTe
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../AppContext';
 import toast from 'react-hot-toast';
+import { DEFAULT_APP_ICON, DEFAULT_STORE_NAME } from '../lib/brandUtils';
 
 const makeSvgAvatar = (bg: string, letter: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -159,16 +160,16 @@ export default function LoginPage() {
         {/* Editorial Brand Showcase Column (Desktop) */}
         <div className="lg:col-span-5 bg-[#FAF9F6] dark:bg-[#101216] p-6 sm:p-8 flex flex-col justify-between border-b lg:border-b-0 lg:border-e border-[#E5E2DA] dark:border-[#232730]">
           <div className="space-y-4">
-            <div className="w-12 h-12 bg-white dark:bg-[#1C1F26] rounded-lg flex items-center justify-center border border-[#E5E2DA] dark:border-[#232730] overflow-hidden p-1.5">
-              {settings?.storeLogo ? (
-                <img src={settings.storeLogo} alt={settings?.storeName || 'شعار المتجر'} className="w-full h-full object-contain" />
-              ) : (
-                <Store className={`w-6 h-6 ${getThemeClasses('text')}`} />
-              )}
+            <div className="w-14 h-14 bg-white dark:bg-[#1C1F26] rounded-lg flex items-center justify-center border border-[#E5E2DA] dark:border-[#232730] overflow-hidden p-1">
+              <img
+                src={settings?.siteIcon || settings?.storeLogo || DEFAULT_APP_ICON}
+                alt={settings?.storeName || DEFAULT_STORE_NAME}
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <h1 className="font-display text-2xl font-extrabold text-[#111214] dark:text-[#F4F4F2] tracking-tight">
-                {settings?.storeName || 'متجر محيط'}
+                {settings?.storeName || DEFAULT_STORE_NAME}
               </h1>
               <p className="text-xs sm:text-sm text-[#5C5B57] dark:text-zinc-400 mt-2 leading-relaxed">
                 بوابة موحدة لإدارة مشترياتك، تتبع الشحنات عبر الخريطة، والحجز المسبق لدى المتاجر المعتمدة.

@@ -10,11 +10,13 @@ import { AppProvider, useAppContext } from './AppContext';
 import { Toaster } from 'react-hot-toast';
 import DisclaimerModal from './components/DisclaimerModal';
 import InstallPrompt from './components/InstallPrompt';
+import AppUpdateBanner from './components/AppUpdateBanner';
 import NotificationCenter from './components/NotificationCenter';
 import BottomNav from './components/BottomNav';
 import ScrollToTopButton from './components/ScrollToTopButton';
 import { PageLoadingSkeleton } from './components/Skeletons';
 import StoreFront from './pages/StoreFront';
+import { DEFAULT_APP_ICON, DEFAULT_STORE_NAME } from './lib/brandUtils';
 
 const ContactModal = lazy(() => import('./components/ContactModal'));
 const LoginModal = lazy(() => import('./components/LoginModal'));
@@ -62,7 +64,7 @@ function Header() {
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link to="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0">
             {(() => {
-              const logoUrl = settings?.siteIcon || settings?.storeLogo;
+              const logoUrl = settings?.siteIcon || settings?.storeLogo || DEFAULT_APP_ICON;
               const shape = settings?.siteIconShape || 'rounded';
               const bgChoice = settings?.siteIconBg || 'white';
               const sizeChoice = settings?.siteIconSize || 'medium';
@@ -90,27 +92,19 @@ function Header() {
 
               const borderCls = withBorder ? 'border p-1' : 'border-0 p-0';
 
-              if (logoUrl && logoUrl.trim() !== '') {
-                return (
-                  <div className={`relative flex items-center justify-center overflow-hidden ${shapeCls} ${bgCls} ${borderCls}`}>
-                    <img
-                      src={logoUrl}
-                      alt={settings?.storeName || 'شعار المتجر'}
-                      className={`${sizeCls} w-auto max-w-[110px] object-contain`}
-                    />
-                  </div>
-                );
-              }
-
               return (
-                <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${getThemeClasses('bg')}`}>
-                  <Store className="h-4.5 w-4.5" />
+                <div className={`relative flex items-center justify-center overflow-hidden ${shapeCls} ${bgCls} ${borderCls}`}>
+                  <img
+                    src={logoUrl}
+                    alt={settings?.storeName || DEFAULT_STORE_NAME}
+                    className={`${sizeCls} w-auto max-w-[110px] object-contain`}
+                  />
                 </div>
               );
             })()}
 
             <span className="font-display text-sm sm:text-lg font-extrabold tracking-tight truncate max-w-[115px] sm:max-w-none text-[#111214] dark:text-[#F4F4F2]">
-              {settings?.storeName || 'متجر محيط'}
+              {settings?.storeName || DEFAULT_STORE_NAME}
             </span>
           </Link>
 
@@ -341,7 +335,7 @@ function MainLayout() {
   const isIndependentStore = location.pathname.startsWith('/s/') || location.pathname.startsWith('/store-site/');
   const [dismissedBanner, setDismissedBanner] = useState<string>(() => {
     try {
-      return sessionStorage.getItem('yemen_dismissed_top_banner') || '';
+      return sessionStorage.getItem('moheet_dismissed_top_banner') || '';
     } catch {
       return '';
     }
@@ -386,8 +380,10 @@ function MainLayout() {
   }, [settings?.storeFont]);
 
   useEffect(() => {
-    const iconUrl = settings?.siteIcon || settings?.storeLogo;
-    if (iconUrl) {
+    const iconUrl = String(settings?.siteIcon || settings?.storeLogo || '').trim();
+    const isCustomExternalIcon = Boolean(iconUrl) && iconUrl !== DEFAULT_APP_ICON && !iconUrl.startsWith('/');
+
+    if (isCustomExternalIcon) {
       let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
       if (!link) {
         link = document.createElement('link');
@@ -405,20 +401,22 @@ function MainLayout() {
       if (appleIcon.href !== iconUrl) appleIcon.href = iconUrl;
     }
 
-    if (settings?.storeLogo) {
+    const customLogo = String(settings?.storeLogo || '').trim();
+    if (customLogo && customLogo !== DEFAULT_APP_ICON && !customLogo.startsWith('/')) {
       const rootOrigin = window.location.origin;
       const manifest = {
-        short_name: settings.shortName || settings.storeName || 'المتجر',
-        name: settings.storeName || 'متجر',
-        description: settings.storeDescription || `منصة ${settings.storeName || 'المتجر'} للتجارة والمتاجر الموثوقة`,
+        id: '/',
+        short_name: settings?.shortName || settings?.storeName || DEFAULT_STORE_NAME,
+        name: settings?.storeName || DEFAULT_STORE_NAME,
+        description: settings?.storeDescription || `منصة ${settings?.storeName || DEFAULT_STORE_NAME} للتجارة والمتاجر الموثوقة`,
         start_url: `${rootOrigin}/`,
         scope: `${rootOrigin}/`,
         display: 'standalone',
-        theme_color: '#111214',
-        background_color: '#f6f5f0',
+        theme_color: '#ffffff',
+        background_color: '#ffffff',
         icons: [
-          { src: settings.storeLogo, sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: settings.storeLogo, sizes: '512x512', type: 'image/png', purpose: 'any' }
+          { src: customLogo, sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: customLogo, sizes: '512x512', type: 'image/png', purpose: 'any' }
         ]
       };
 
@@ -482,6 +480,7 @@ function MainLayout() {
       )}
 
       <Header />
+      <AppUpdateBanner />
       {showTopBanner && (
         <div className={`${getThemeClasses('bg')} text-xs font-bold py-1.5 px-4 flex items-center justify-center gap-3 relative`}>
           <p className="text-center line-clamp-1">{topBannerText}</p>
@@ -489,7 +488,7 @@ function MainLayout() {
             type="button"
             onClick={() => {
               setDismissedBanner(topBannerText);
-              try { sessionStorage.setItem('yemen_dismissed_top_banner', topBannerText); } catch {}
+              try { sessionStorage.setItem('moheet_dismissed_top_banner', topBannerText); } catch {}
             }}
             aria-label="إخفاء الشريط"
             className="p-1 rounded hover:bg-black/15 transition-colors shrink-0"

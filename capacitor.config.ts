@@ -3,8 +3,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim();
 
 const config: CapacitorConfig = {
-  appId: 'com.yemenstore.app',
-  appName: 'يمن ستور',
+  appId: 'com.moheetstore.app',
+  appName: 'متجر محيط',
   webDir: 'dist',
   ...(serverUrl
     ? {

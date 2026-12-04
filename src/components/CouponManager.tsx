@@ -157,7 +157,7 @@ export default function CouponManager({
               dir="ltr"
               value={code}
               onChange={(e) => setCode(normalizeCouponCode(e.target.value))}
-              placeholder="مثال: YEMEN20"
+              placeholder="مثال: MOHEET20"
               className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#101216] text-sm font-mono font-extrabold text-[#111214] dark:text-[#F4F4F2] uppercase outline-none focus:border-[#111214] dark:focus:border-zinc-400"
             />
           </div>

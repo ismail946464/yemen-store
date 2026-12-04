@@ -298,9 +298,9 @@ export default function Cart() {
   useEffect(() => {
     if (cart.length === 0 || appliedCoupon) return;
     try {
-      const pending = sessionStorage.getItem('yemen_pending_coupon');
+      const pending = sessionStorage.getItem('moheet_pending_coupon');
       if (pending) {
-        sessionStorage.removeItem('yemen_pending_coupon');
+        sessionStorage.removeItem('moheet_pending_coupon');
         void handleApplyCouponCode(pending);
       }
     } catch {}
@@ -872,7 +872,7 @@ export default function Cart() {
                       handleApplyCouponCode(couponInput);
                     }
                   }}
-                  placeholder="أدخل كود الخصم مثل YEMEN10"
+                  placeholder="أدخل كود الخصم مثل MOHEET10"
                   dir="ltr"
                   disabled={applyingCoupon}
                   className="flex-1 min-h-[40px] px-3 py-2 rounded-lg border border-[#E5E2DA] dark:border-[#232730] bg-[#FAF9F6] dark:bg-[#1C1F26] text-[#111214] dark:text-[#F4F4F2] placeholder:text-[#5C5B57] dark:placeholder:text-zinc-500 text-xs font-mono font-bold text-left uppercase outline-none focus:border-[#111214] dark:focus:border-zinc-400"

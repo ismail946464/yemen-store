@@ -1,5 +1,5 @@
 /**
- * Standalone Store AI Engine for Yemen Store Platform
+ * Standalone Store AI Engine for Moheet Store Platform
  * Dedicated, offline-capable, comprehensive expert AI system
  * Deeply understands every aspect of the store: products, prices, budgets,
  * coupons, negotiation, buyer requests, deposits, payment wallets, couriers,

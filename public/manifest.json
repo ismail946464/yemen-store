@@ -1,8 +1,8 @@
 {
   "id": "/",
   "short_name": "متجر محيط",
-  "name": "متجر محيط - منصة المتاجر الموثوقة",
-  "description": "منصة متجر محيط لبيع وتصفح المنتجات المحلية والمتاجر الموثوقة في اليمن بكفاءة عالية.",
+  "name": "متجر محيط",
+  "description": "منصة متجر محيط لبيع وتصفح المنتجات المحلية والمتاجر الموثقة في اليمن بكفاءة عالية.",
   "categories": ["shopping", "business"],
   "icons": [
     {
@@ -27,8 +27,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#111214",
-  "background_color": "#f6f5f0",
+  "theme_color": "#ffffff",
+  "background_color": "#ffffff",
   "orientation": "portrait",
   "dir": "rtl",
   "lang": "ar-SA"

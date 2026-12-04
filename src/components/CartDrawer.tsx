@@ -74,7 +74,7 @@ export default function CartDrawer() {
 
   useEffect(() => {
     try {
-      const pending = sessionStorage.getItem('yemen_pending_coupon');
+      const pending = sessionStorage.getItem('moheet_pending_coupon');
       if (pending && !couponInput) {
         setCouponInput(pending);
       }
@@ -159,7 +159,7 @@ export default function CartDrawer() {
     setCouponInput(found.code);
     setCouponFeedback(null);
     try {
-      sessionStorage.setItem('yemen_pending_coupon', found.code);
+      sessionStorage.setItem('moheet_pending_coupon', found.code);
     } catch {}
     toast.success(`سيتم خصم ${computeCouponDiscount(found, cartTotal).toLocaleString()} ر.ي عند الدفع`);
   };
@@ -484,7 +484,7 @@ export default function CartDrawer() {
                 onClick={() => {
                   if (appliedCoupon?.code) {
                     try {
-                      sessionStorage.setItem('yemen_pending_coupon', appliedCoupon.code);
+                      sessionStorage.setItem('moheet_pending_coupon', appliedCoupon.code);
                     } catch {}
                   }
                   closeCartDrawer();

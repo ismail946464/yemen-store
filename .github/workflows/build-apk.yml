@@ -117,7 +117,7 @@ jobs:
       - name: Prepare release keystore
         id: keystore
         run: |
-          KEYSTORE_PATH="$RUNNER_TEMP/yemen-store-release.keystore"
+          KEYSTORE_PATH="$RUNNER_TEMP/moheet-store-release.keystore"
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "$KEYSTORE_PATH"
             echo "KEYSTORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
@@ -126,14 +126,14 @@ jobs:
           else
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_PATH" \
-              -alias yemenstore \
+              -alias moheetstore \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass yemenstore2026 \
-              -keypass yemenstore2026 \
-              -dname "CN=Yemen Store, OU=Mobile, O=Yemen Store, L=Sanaa, S=Sanaa, C=YE"
-            echo "KEYSTORE_PASS=yemenstore2026" >> $GITHUB_ENV
-            echo "KEY_ALIAS=yemenstore" >> $GITHUB_ENV
-            echo "KEY_PASS=yemenstore2026" >> $GITHUB_ENV
+              -storepass moheetstore2026 \
+              -keypass moheetstore2026 \
+              -dname "CN=Moheet Store, OU=Mobile, O=Moheet Store, L=Sanaa, S=Sanaa, C=YE"
+            echo "KEYSTORE_PASS=moheetstore2026" >> $GITHUB_ENV
+            echo "KEY_ALIAS=moheetstore" >> $GITHUB_ENV
+            echo "KEY_PASS=moheetstore2026" >> $GITHUB_ENV
           fi
           echo "path=$KEYSTORE_PATH" >> $GITHUB_OUTPUT
 
@@ -149,9 +149,9 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
 
           mkdir -p release-apk
-          ALIGNED_APK="release-apk/yemen-store-aligned.apk"
-          SIGNED_APK="release-apk/yemen-store.apk"
-          VERSIONED_APK="release-apk/yemen-store-v${APP_VERSION_NAME}.apk"
+          ALIGNED_APK="release-apk/moheet-store-aligned.apk"
+          SIGNED_APK="release-apk/moheet-store.apk"
+          VERSIONED_APK="release-apk/moheet-store-v${APP_VERSION_NAME}.apk"
 
           "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
           "$BUILD_TOOLS_DIR/apksigner" sign \
@@ -169,7 +169,7 @@ jobs:
       - name: Upload APK as Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: yemen-store-apk
+          name: moheet-store-apk
           path: release-apk/*.apk
           retention-days: 90
 
@@ -177,13 +177,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION_NAME }}
-          name: "تطبيق يمن ستور v${{ env.APP_VERSION_NAME }}"
+          name: "تطبيق متجر محيط v${{ env.APP_VERSION_NAME }}"
           body: |
             ### تحميل وتثبيت تطبيق أندرويد (APK)
-            1. قم بتحميل ملف **`yemen-store.apk`** مباشرة من المرفقات أدناه على هاتفك الأندرويد.
+            1. قم بتحميل ملف **`moheet-store.apk`** مباشرة من المرفقات أدناه على هاتفك الأندرويد.
             2. افتح الملف لتثبيت التطبيق فوراً (يدعم التثبيت المباشر بدون فك ضغط).
           files: |
-            release-apk/yemen-store.apk
-            release-apk/yemen-store-v${{ env.APP_VERSION_NAME }}.apk
+            release-apk/moheet-store.apk
+            release-apk/moheet-store-v${{ env.APP_VERSION_NAME }}.apk
           draft: false
           prerelease: false

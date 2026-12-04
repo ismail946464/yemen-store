@@ -315,7 +315,7 @@ async function startServer() {
       if (smtpPass !== undefined) updates.smtpPass = String(smtpPass);
 
       await db.collection("settings").doc("global").set(updates, { merge: true });
-      await addLog(`تم تحديث إعدادات بريد الإرسال: ${otpSenderEmail || "yemenstore@gmail.com"} (${otpSenderName || "اليمن"})`, "success");
+      await addLog(`تم تحديث إعدادات بريد الإرسال: ${otpSenderEmail || "moheetstore@gmail.com"} (${otpSenderName || "متجر محيط"})`, "success");
 
       return res.json({ success: true, message: "تم حفظ إعدادات البريد بنجاح" });
     } catch (err: any) {

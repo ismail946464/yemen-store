@@ -40,7 +40,7 @@ export function normalizeCouponCode(raw: string): string {
     .slice(0, 40);
 }
 
-export function generateRandomCouponCode(prefix = 'YEMEN'): string {
+export function generateRandomCouponCode(prefix = 'MOHEET'): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let suffix = '';
   for (let i = 0; i < 5; i += 1) {

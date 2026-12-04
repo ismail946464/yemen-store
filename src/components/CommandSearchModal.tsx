@@ -24,7 +24,7 @@ import { getAvailableProductVariants } from '../lib/variantUtils';
 import { isItemOutOfStock } from '../lib/stockUtils';
 import { normalizeArabic } from '../services/storeAiEngine';
 
-const RECENT_SEARCHES_KEY = 'yemen_store_recent_searches_v1';
+const RECENT_SEARCHES_KEY = 'moheet_store_recent_searches_v1';
 
 interface CachedCatalog {
   products: any[];

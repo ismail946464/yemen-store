@@ -300,7 +300,7 @@ service cloud.firestore {
     }
     
     function isValidSettings(data) {
-      return data.keys().hasAny(['storeName', 'storeLogo', 'storeTheme', 'storeFont', 'heroBanner', 'heroTitle', 'heroSubtitle', 'heroButtonText', 'heroLink', 'showHeroBanner', 'adminContacts', 'bannerMessage', 'themeColor', 'customCss', 'features', 'storeFonts', 'seoTitle', 'seoDescription', 'seoKeywords', 'cleanupMonths', 'autoCleanupEnabled', 'geminiApiKey', 'siteIcon', 'siteIconShape', 'siteIconBg', 'siteIconSize', 'siteIconBorder', 'storePublicUrl', 'storeHandle', 'discoveryConfig', 'allowUserThemeOverride'])
+      return data.keys().hasAny(['storeName', 'storeLogo', 'storeTheme', 'storeFont', 'heroBanner', 'heroTitle', 'heroSubtitle', 'heroButtonText', 'heroLink', 'showHeroBanner', 'adminContacts', 'bannerMessage', 'themeColor', 'customCss', 'features', 'storeFonts', 'seoTitle', 'seoDescription', 'seoKeywords', 'cleanupMonths', 'autoCleanupEnabled', 'geminiApiKey', 'siteIcon', 'siteIconShape', 'siteIconBg', 'siteIconSize', 'siteIconBorder', 'storePublicUrl', 'storeHandle', 'discoveryConfig', 'allowUserThemeOverride', 'appUpdateEnabled', 'appLatestVersion', 'appDownloadUrl', 'appReleaseNotes', 'appForceUpdate', 'appUpdateId', 'appUpdatePublishedAt'])
         && (!('storeName' in data) || (data.storeName is string && data.storeName.size() <= 1000))
         && (!('storeLogo' in data) || (data.storeLogo is string && data.storeLogo.size() <= 2000000))
         && (!('siteIcon' in data) || (data.siteIcon is string && data.siteIcon.size() <= 2000000))
@@ -331,7 +331,14 @@ service cloud.firestore {
         && (!('cleanupMonths' in data) || data.cleanupMonths is number)
         && (!('autoCleanupEnabled' in data) || data.autoCleanupEnabled is bool)
         && (!('allowUserThemeOverride' in data) || data.allowUserThemeOverride is bool)
-        && (!('discoveryConfig' in data) || data.discoveryConfig == null || data.discoveryConfig is map);
+        && (!('discoveryConfig' in data) || data.discoveryConfig == null || data.discoveryConfig is map)
+        && (!('appUpdateEnabled' in data) || data.appUpdateEnabled is bool)
+        && (!('appLatestVersion' in data) || data.appLatestVersion == null || (data.appLatestVersion is string && data.appLatestVersion.size() <= 50))
+        && (!('appDownloadUrl' in data) || data.appDownloadUrl == null || (data.appDownloadUrl is string && data.appDownloadUrl.size() <= 2000))
+        && (!('appReleaseNotes' in data) || data.appReleaseNotes == null || (data.appReleaseNotes is string && data.appReleaseNotes.size() <= 2000))
+        && (!('appForceUpdate' in data) || data.appForceUpdate is bool)
+        && (!('appUpdateId' in data) || data.appUpdateId == null || (data.appUpdateId is string && data.appUpdateId.size() <= 100))
+        && (!('appUpdatePublishedAt' in data) || data.appUpdatePublishedAt == null || (data.appUpdatePublishedAt is string && data.appUpdatePublishedAt.size() <= 100));
     }
 
     function isValidNotification(data) {

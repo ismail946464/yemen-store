@@ -33,8 +33,8 @@ export function hashOtp(code: string, email: string): string {
 
 export async function getSenderConfig(): Promise<SenderConfig> {
   const { db } = getFirebaseAdmin();
-  let senderEmail = process.env.OTP_SENDER_EMAIL || process.env.SMTP_USER || "yemenstore@gmail.com";
-  let senderName = process.env.OTP_SENDER_NAME || "اليمن";
+  let senderEmail = process.env.OTP_SENDER_EMAIL || process.env.SMTP_USER || "moheetstore@gmail.com";
+  let senderName = process.env.OTP_SENDER_NAME || "متجر محيط";
   let smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
   let smtpPort = Number(process.env.SMTP_PORT) || 465;
   let smtpUser = process.env.SMTP_USER || senderEmail;
@@ -45,11 +45,13 @@ export async function getSenderConfig(): Promise<SenderConfig> {
       const snap = await db.collection("settings").doc("global").get();
       if (snap.exists) {
         const data = snap.data();
-        if (data?.otpSenderEmail) senderEmail = data.otpSenderEmail;
+        if (data?.otpSenderEmail) {
+          senderEmail = String(data.otpSenderEmail).replace(/yemenstore@gmail\.com/gi, "moheetstore@gmail.com");
+        }
         if (data?.otpSenderName) {
-          senderName = data.otpSenderName;
+          senderName = String(data.otpSenderName).replace(/يمن ستور/g, "متجر محيط");
         } else if (data?.storeName) {
-          senderName = data.storeName;
+          senderName = String(data.storeName).replace(/يمن ستور/g, "متجر محيط");
         }
         if (data?.smtpHost) smtpHost = data.smtpHost;
         if (data?.smtpPort) smtpPort = Number(data.smtpPort);
@@ -119,7 +121,7 @@ export async function processSendOtp(email: string): Promise<{ success: boolean;
         html: `
           <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
             <div style="background: linear-gradient(135deg, #15803d, #16a34a); padding: 32px 24px; text-align: center; color: #ffffff;">
-              <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px;">🇾🇪 ${config.senderName}</h1>
+              <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px;">${config.senderName}</h1>
               <p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.9;">بوابتك للتجارة والمتاجر الموثقة</p>
             </div>
             <div style="padding: 32px 24px; text-align: center;">
