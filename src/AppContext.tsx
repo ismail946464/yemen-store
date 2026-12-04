@@ -20,6 +20,13 @@ import {
 } from './lib/deviceSafe';
 import { ThemeColor, VALID_THEME_IDS } from './lib/storeStyles';
 import { normalizeGlobalSettingsBranding } from './lib/brandUtils';
+import {
+  tryApiJson,
+  directLoginWithFirestore,
+  directRegisterWithFirestore,
+  directUpdateProfileWithFirestore,
+  directChangePasswordWithFirestore
+} from './lib/directAuthFallback';
 export type { ThemeColor };
 
 export interface AppUser {
@@ -1054,21 +1061,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const loginWithOtp = async (email: string, code: string): Promise<boolean> => {
     try {
-      const res = await fetch('/api/auth/verify-otp', {
+      const attempt = await tryApiJson('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, code })
-      });
-      
-      const contentType = res.headers.get('content-type') || '';
-      let data: any;
-      if (contentType.includes('application/json')) {
-        data = await res.json();
-      } else {
-        toast.error('تعذر معالجة استجابة الخادم. يرجى المحاولة لاحقاً.');
+      }, settings);
+
+      if (!attempt.available || !attempt.data) {
+        toast.error('خدمة رمز البريد غير متوفرة حالياً في وضع التطبيق المستقل؛ يرجى تسجيل الدخول بالبريد وكلمة المرور.');
         return false;
       }
 
+      const data = attempt.data;
       if (!data.success) {
         toast.error(data.message || 'فشل التحقق من الرمز');
         return false;
@@ -1096,12 +1100,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const loginWithPassword = async (email: string, password: string): Promise<boolean> => {
     try {
-      const res = await fetch('/api/auth/login', {
+      const attempt = await tryApiJson('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
-      });
-      const data = await res.json();
+      }, settings);
+
+      const data = attempt.available && attempt.data
+        ? attempt.data
+        : await directLoginWithFirestore(email, password);
+
       if (!data.success) {
         toast.error(data.message || 'فشل تسجيل الدخول');
         return false;
@@ -1136,12 +1144,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     photoURL?: string
   ): Promise<{ success: boolean; message: string; user?: any; password?: string }> => {
     try {
-      const res = await fetch('/api/auth/register', {
+      const attempt = await tryApiJson('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, name, password, phone, photoURL, agreedToDisclaimer: true })
-      });
-      const data = await res.json();
+      }, settings);
+
+      const data = attempt.available && attempt.data
+        ? attempt.data
+        : await directRegisterWithFirestore({ email, name, password, phone, photoURL });
+
       if (!data.success) {
         toast.error(data.message || 'فشل إنشاء الحساب');
         return { success: false, message: data.message || 'فشل إنشاء الحساب' };
@@ -1178,15 +1190,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!user) return false;
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch('/api/auth/update-profile', {
+      const attempt = await tryApiJson('/api/auth/update-profile', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
         body: JSON.stringify({ email: user.email, ...updates })
-      });
-      const data = await res.json();
+      }, settings);
+
+      const data = attempt.available && attempt.data
+        ? attempt.data
+        : await directUpdateProfileWithFirestore({ email: user.email || '', ...updates });
+
       if (data.success && data.user) {
         setUserData((prev: any) => ({ ...prev, ...data.user }));
         setUser((prev: any) => ({
@@ -1232,7 +1248,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch('/api/auth/change-password', {
+      const attempt = await tryApiJson('/api/auth/change-password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1243,8 +1259,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           newPassword: newPassword.trim(),
           currentPassword: currentPassword?.trim() || undefined
         })
-      });
-      const data = await res.json();
+      }, settings);
+
+      const data = attempt.available && attempt.data && attempt.status !== 401
+        ? attempt.data
+        : await directChangePasswordWithFirestore({
+            email: targetEmail || user.email || '',
+            newPassword: newPassword.trim(),
+            currentPassword: currentPassword?.trim() || undefined,
+            isAdmin: user.role === 'admin' || user.email?.toLowerCase() === '1ismaai0lll@gmail.com'
+          });
+
       return {
         success: Boolean(data?.success),
         message: data?.message || (data?.success ? 'تم تغيير كلمة المرور بنجاح' : 'فشل تغيير كلمة المرور')

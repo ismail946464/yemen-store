@@ -80,8 +80,12 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// Register Service Worker for PWA safely
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+// Register Service Worker for PWA safely (skip inside native Capacitor WebView)
+const isCapacitorNative =
+  typeof window !== 'undefined' &&
+  (Boolean((window as any).Capacitor?.isNativePlatform?.()) || window.location.protocol === 'capacitor:');
+
+if (!isCapacitorNative && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {
       // Ignore registration failures in restricted WebViews or private browsing

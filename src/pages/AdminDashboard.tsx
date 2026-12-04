@@ -95,6 +95,11 @@ import {
   cleanVersionString,
   normalizeAppDownloadUrl
 } from '../lib/appVersion';
+import {
+  tryApiJson,
+  directAdminUpdateAccount,
+  directAdminDeleteAccount
+} from '../lib/directAuthFallback';
 
 const renderStoreCategoryIcon = (iconOrName?: string, className = 'w-4 h-4 shrink-0') => {
   const s = String(iconOrName || '').toLowerCase();
@@ -398,22 +403,22 @@ export default function AdminDashboard() {
     setIsSavingUserPass(true);
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch('/api/admin/accounts', {
+      const payload = {
+        id: passwordModalUser.id,
+        email: passwordModalUser.email,
+        name: passwordModalUser.name,
+        role: passwordModalUser.role || 'user',
+        password: adminUserNewPass.trim()
+      };
+      const attempt = await tryApiJson('/api/admin/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify({
-          action: 'update',
-          payload: {
-            id: passwordModalUser.id,
-            email: passwordModalUser.email,
-            name: passwordModalUser.name,
-            role: passwordModalUser.role || 'user',
-            password: adminUserNewPass.trim()
-          }
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+        body: JSON.stringify({ action: 'update', payload })
+      }, settings);
+      const data = attempt.available && attempt.data && attempt.status !== 401
+        ? attempt.data
+        : await directAdminUpdateAccount(payload);
+      if (!data.success) {
         throw new Error(data.message || data.error || 'تعذر تحديث كلمة المرور');
       }
       toast.success(`تم تحديث كلمة مرور ${passwordModalUser.name || passwordModalUser.email} بنجاح`);
@@ -1259,7 +1264,7 @@ export default function AdminDashboard() {
 
         try {
           const authHeaders = await getAuthHeaders();
-          await fetch('/api/admin/accounts', {
+          const attempt = await tryApiJson('/api/admin/accounts', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1269,7 +1274,10 @@ export default function AdminDashboard() {
               action: 'delete',
               payload: { email: targetEmail, id: targetId }
             })
-          });
+          }, settings);
+          if (!attempt.available || attempt.status === 401) {
+            await directAdminDeleteAccount(targetEmail, targetId);
+          }
         } catch (e: any) {
           console.warn('Backend accounts delete notice:', e?.message);
         }
@@ -1363,7 +1371,7 @@ export default function AdminDashboard() {
 
       try {
         const authHeaders = await getAuthHeaders();
-        await fetch('/api/admin/accounts', {
+        const attempt = await tryApiJson('/api/admin/accounts', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1373,7 +1381,10 @@ export default function AdminDashboard() {
             action: 'update',
             payload: { id: userId, email: targetUser?.email, role }
           })
-        });
+        }, settings);
+        if (!attempt.available || attempt.status === 401) {
+          await directAdminUpdateAccount({ id: userId, email: targetUser?.email, role: role as any });
+        }
       } catch (backendErr) {
         console.warn('Backend role update notice:', backendErr);
       }

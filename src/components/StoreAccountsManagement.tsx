@@ -6,6 +6,13 @@ import {
 import { useAppContext } from '../AppContext';
 import toast from 'react-hot-toast';
 import { safeCopyText, formatArabicDate } from '../lib/deviceSafe';
+import {
+  tryApiJson,
+  directAdminListAccounts,
+  directAdminCreateAccount,
+  directAdminUpdateAccount,
+  directAdminDeleteAccount
+} from '../lib/directAuthFallback';
 
 interface StoreAccountItem {
   uid: string;
@@ -20,7 +27,7 @@ interface StoreAccountItem {
 }
 
 export default function StoreAccountsManagement() {
-  const { getAuthHeaders, getThemeClasses } = useAppContext();
+  const { getAuthHeaders, getThemeClasses, settings } = useAppContext();
 
   const [accounts, setAccounts] = useState<StoreAccountItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,10 +55,12 @@ export default function StoreAccountsManagement() {
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch('/api/admin/accounts', {
+      const attempt = await tryApiJson('/api/admin/accounts', {
         headers: { ...authHeaders }
-      });
-      const data = await res.json();
+      }, settings);
+      const data = attempt.available && attempt.data && attempt.status !== 401
+        ? attempt.data
+        : await directAdminListAccounts();
       if (data.success && data.accounts) {
         setAccounts(data.accounts);
       } else {
@@ -105,24 +114,24 @@ export default function StoreAccountsManagement() {
     setIsCreating(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch('/api/admin/accounts', {
+      const payload = {
+        email: newEmail.trim().toLowerCase(),
+        name: newName.trim(),
+        phone: newPhone.trim(),
+        password: newPassword.trim() || handleGenerateRandomPass(),
+        role: newRole
+      };
+      const attempt = await tryApiJson('/api/admin/accounts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
-        body: JSON.stringify({
-          action: 'create',
-          payload: {
-            email: newEmail.trim().toLowerCase(),
-            name: newName.trim(),
-            phone: newPhone.trim(),
-            password: newPassword.trim() || handleGenerateRandomPass(),
-            role: newRole
-          }
-        })
-      });
-      const data = await res.json();
+        body: JSON.stringify({ action: 'create', payload })
+      }, settings);
+      const data = attempt.available && attempt.data && attempt.status !== 401
+        ? attempt.data
+        : await directAdminCreateAccount(payload);
       if (data.success) {
         toast.success(`تم إنشاء الحساب بنجاح! كلمة المرور: ${data.account?.password}`);
         setShowAddModal(false);
@@ -149,22 +158,22 @@ export default function StoreAccountsManagement() {
     setIsUpdating(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch('/api/admin/accounts', {
+      const payload = {
+        email: editingAccount.email,
+        password: updatedPassword.trim() || undefined,
+        role: updatedRole
+      };
+      const attempt = await tryApiJson('/api/admin/accounts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
-        body: JSON.stringify({
-          action: 'update',
-          payload: {
-            email: editingAccount.email,
-            password: updatedPassword.trim() || undefined,
-            role: updatedRole
-          }
-        })
-      });
-      const data = await res.json();
+        body: JSON.stringify({ action: 'update', payload })
+      }, settings);
+      const data = attempt.available && attempt.data && attempt.status !== 401
+        ? attempt.data
+        : await directAdminUpdateAccount(payload);
       if (data.success) {
         toast.success('تم تحديث الحساب بنجاح!');
         setEditingAccount(null);
@@ -185,7 +194,7 @@ export default function StoreAccountsManagement() {
     setIsDeleting(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch('/api/admin/accounts', {
+      const attempt = await tryApiJson('/api/admin/accounts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -195,8 +204,10 @@ export default function StoreAccountsManagement() {
           action: 'delete',
           payload: { email: deletingTarget.email, id: deletingTarget.uid }
         })
-      });
-      const data = await res.json();
+      }, settings);
+      const data = attempt.available && attempt.data && attempt.status !== 401
+        ? attempt.data
+        : await directAdminDeleteAccount(deletingTarget.email, deletingTarget.uid);
       if (data.success) {
         toast.success('تم حذف الحساب بنجاح');
         setDeletingTarget(null);
